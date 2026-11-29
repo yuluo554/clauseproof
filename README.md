@@ -4,19 +4,20 @@
 
 **状态**：✅ **v0.1.2 已发布**（[Release](https://github.com/yuluo554/10-16-2-medical-ad-review-skill/releases/tag/v0.1.2) · **修**脱敏审计「仓库主人名被误判成姊妹目录名」的误报（工作区里放着 profile 仓时本机必红、CI 与中立解压树不红）· 脱敏审计 + 干净环境验证 + CI 三矩阵全绿后发布）
 
-> **R2.0 产品层契约（2026-11-29）**
+> **R2 产品层（2026-11-29 · R2.1a）**
 > - 产品方向：**同一份事实，按事项发生时点与地区选对规则，并说明“误用另一版会差在哪”**。
-> - **当前只实现记录级 `clauseproof list` / `clauseproof check`**；`matter init`、`matter decide`、`decision assemble`、`decision verify` **尚未实现**。R2.0 只交付三份 schema、契约文档与一组已核对规则差样本，不把设计写成完成。
+> - **当前已实现记录级 `clauseproof list` / `clauseproof check`，以及 R2.1a 的三命令 `matter init` / `matter decide` / `decision assemble`**；`decision verify` **尚未实现**。R2.1a 只写 `.staging/`，不发布最终 matter/decision；最终发布留给 verify 门。
+> - R2.1a 运行时边界：只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；不改既有 `list`/`check` 语义。
 > - 产品层入口：[`docs/clauseproof.md`](docs/clauseproof.md)；契约：[`docs/r2-clauseproof-contract.md`](docs/r2-clauseproof-contract.md)；样本门：[`docs/r2-case-gate.md`](docs/r2-case-gate.md)；器官边界：[`docs/r2-organ-boundaries.md`](docs/r2-organ-boundaries.md)。
-> - R2.0 实测：`income-tax` 同一事实在 2022/2023 两个已核对坐标上年税额分别为 11880.00 / 9480.00，差 **2400.00** 元；详见样本门。
-> - R2.0 不发布 `accepted` / `final` 判定书；仓内样例为合成契约示例，不是法律意见、不是真实案件。
+> - 实测：`income-tax` 同一事实在 2022/2023 两个已核对坐标上年税额分别为 11880.00 / 9480.00，差 **2400.00** 元；详见样本门。
+> - 不发布 `accepted` / `final` 判定书；仓内样例为合成契约示例，不是法律意见、不是真实案件。
 
 > **身份（2026-11-25 起，轨AD D）**
 > - 仓库名 / 产品名 / 主 CLI：**`clauseproof`**
 > - **发行包名：`clauseproof`**（原 `medreview`；PyPI 旧名实测 404、未发布，改名无迁移包袱；GitHub Release 是 v0.1.2 源码 zip）
 > - **旧 CLI `medreview` 已于 2026-11-25 退役**（`[project.scripts]` 只剩 `clauseproof`）；旧包 `src/medreview` 仍可用模块方式 `python -m medreview.cli …` 运行
 > - `[project] version = "0.0.0"` 是**打包元数据占位**：运行时版本由 `references/manifest.json` 派生（K8 口径），本仓未发 PyPI
-> - 本 README 下文的 `medreview …` 示例是**旧包历史示例**，已改为 `python -m medreview.cli …` 模块方式；新入口 `clauseproof` 只提供 `list` / `check`，不迁旧子命令
+> - 本 README 下文的 `medreview …` 示例是**旧包历史示例**，已改为 `python -m medreview.cli …` 模块方式；新入口 `clauseproof` 提供 `list` / `check` 与 R2.1a 的 `matter init` / `matter decide` / `decision assemble`，不迁旧子命令
 
 ---
 
@@ -128,6 +129,28 @@ python -m medreview.cli selftest
 | `two-tickets` | target-map ① 行 | ✅ 已迁入（电力两票核查：7 票种 × 7 类 check_type + 三级结论 + 依据闸（30/39 待核对降级待人工确认，如实登记）+ 复核锚；票面解析留输入层；见器官文档 §5/§6） |
 | `policy-review` | target-map ① 行 | ✅ 已迁入（隐私政策文本审查：条款切分 + 十类模式 + 否定/中和抑制 + 165 条法条锚点 + 三级分级（缺硬锚点不得高）；纯本地零网络；见器官文档 §5/§6） |
 | `safety-fee` | target-map ① 行 | ✅ 已迁入（安全生产费用：双版本年度锚定 + 四类计提机制（超额累退逐段量化）+ 依据选择 + 支出四态 + 使用进度 + 双版本对照；2012 进度门槛 pending 如实拦截；见器官文档 §5/§6） |
+
+**R2.1a 主链路（只写 `.staging/`，不发布最终判定书）**
+
+```bash
+# 1) 草稿 → staging matter
+clauseproof matter init \
+  --request samples/r2-contract/matter.example.json --out .r2-out
+
+# 2) 主/对照坐标各跑一次 income-tax；只输出摘要，不写文件
+clauseproof matter decide \
+  --matter .r2-out/.staging/M-2022-IT-001.matter.json \
+  --basis src/clauseproof/packs/income-tax/data/clauses.json --out .r2-out
+
+# 3) 组装 contract decision → staging
+clauseproof decision assemble \
+  --matter .r2-out/.staging/M-2022-IT-001.matter.json \
+  --basis src/clauseproof/packs/income-tax/data/clauses.json --out .r2-out
+```
+
+R2.1a 边界：只支持 `income-tax` / `region=CN` / 2019–2026 / 六条具名事实；
+`decision verify` 未实现；最终 matter/decision 的发布等待 verify 门。
+详见 [`docs/clauseproof.md`](docs/clauseproof.md)。
 
 ```bash
 # 列出已注册的器官（slug / 版本 / 摘要）
