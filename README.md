@@ -6,7 +6,7 @@
 
 > **R2 产品层（2026-11-29 · R2.1b）**
 > - 产品方向：**同一份事实，按事项发生时点与地区选对规则，并说明“误用另一版会差在哪”**。
-> - **当前已实现记录级 `clauseproof list` / `clauseproof check`，以及 R2.1 的四命令 `matter init` / `matter decide` / `decision assemble` / `decision verify`**。前三命令只写 `.staging/`；`decision verify` 从事实卡独立重跑，`matched` 才原子发布最终三件套，失败不发布、不覆盖旧最终文件。
+> - **当前已实现记录级 `clauseproof list` / `clauseproof check`，以及 R2.1 的四命令 `matter init` / `matter decide` / `decision assemble` / `decision verify`**。前三命令只写 `.staging/`；`decision verify` 从事实卡独立重跑，核对记录、对照差与适用性，全部 `matched` 才原子发布最终三件套，失败不发布、不覆盖旧最终文件。
 > - 运行时边界：只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；不改既有 `list`/`check` 语义。
 > - 产品层入口：[`docs/clauseproof.md`](docs/clauseproof.md)；契约：[`docs/r2-clauseproof-contract.md`](docs/r2-clauseproof-contract.md)；样本门：[`docs/r2-case-gate.md`](docs/r2-case-gate.md)；器官边界：[`docs/r2-organ-boundaries.md`](docs/r2-organ-boundaries.md)。
 > - 实测：`income-tax` 同一事实在 2022/2023 两个已核对坐标上年税额分别为 11880.00 / 9480.00，差 **2400.00** 元；`decision verify` 独立重跑 32/32 records 一致；详见样本门。
@@ -154,9 +154,11 @@ clauseproof decision verify \
 ```
 
 R2.1 边界：只支持 `income-tax` / `region=CN` / 2019–2026 / 六条具名事实；
-前三命令只写 `.staging/`；`decision verify` 先写 staging verify，独立重跑全部 matched
+前三命令只写 `.staging/`；`decision verify` 先写 staging verify，独立重跑
+核对记录、对照差（`differences`）与适用性（`applicability`）全部 matched
 才原子发布 `<matter_id>.matter.json` / `.decision.json` / `.verify.json`（与 staging
-逐字节一致）；mismatched / blocked / contract_violation 不发布、不覆盖旧最终文件。
+逐字节一致）；任何实质差异（mismatched）/ blocked / contract_violation
+不发布、不覆盖旧最终文件。
 发布后 `decision.status` 仍为 `staged`，不出现 `accepted`/`final`。
 详见 [`docs/clauseproof.md`](docs/clauseproof.md)。
 

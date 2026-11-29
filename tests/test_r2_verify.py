@@ -258,6 +258,225 @@ def test_tampered_amount_with_reseal_is_recompute_mismatch(tmp_path, capsys):
     assert not (out / FINAL_DECISION).exists()
 
 
+def tampered_decision(out, mutate):
+    """改 staging decision 并重封 content/artifact；断言篡改后仍 schema 合法。"""
+    decision_path = out / DECISION_REL
+    decision = load(decision_path)
+    mutate(decision)
+    reseal(decision)
+    assert validate_document("decision", decision) == [], \
+        "该篡改应在 schema 允许范围内"
+    write_json(decision_path, decision)
+
+
+def _assert_not_published(out, verify):
+    assert verify["outcome"] == "mismatched"
+    assert verify["exit_code"] == 1
+    assert verify["integrity"]["decision_sha256_matched"] is True
+    assert verify["recompute"]["status"] == "mismatched"
+    assert verify["recompute"]["records_compared"] == 32
+    assert verify["recompute"]["records_matched"] == 32, \
+        "records 本身未改时，记录级计数仍应是 32/32"
+    assert validate_document("decision-verify", verify) == []
+    for name in FINAL_NAMES:
+        assert not (out / name).exists(), "实质差异不得发布 %s" % name
+
+
+def test_tampered_difference_delta_with_reseal_is_mismatch(tmp_path, capsys):
+    out, _ = prepare(tmp_path)
+    capsys.readouterr()
+    original = load(out / DECISION_REL)
+    expected_delta = original["differences"][0]["delta"]
+    expected_key = original["differences"][0]["record_key"]
+
+    tampered_decision(
+        out,
+        lambda decision: decision["differences"][0].__setitem__(
+            "delta", "999.00"))
+
+    rc = verify_cli(out)
+    payload = json.loads(capsys.readouterr().out)
+    verify = published_verify(out)
+    assert rc == 1
+    assert payload["published"] is False
+    _assert_not_published(out, verify)
+    assert verify["recompute"]["first_divergence"] == {
+        "record_key": expected_key,
+        "field": "differences[0].delta",
+        "expected": expected_delta,
+        "actual": "999.00",
+    }
+
+
+def test_tampered_difference_classification_with_reseal_is_mismatch(
+        tmp_path, capsys):
+    out, _ = prepare(tmp_path)
+    capsys.readouterr()
+    original = load(out / DECISION_REL)
+    assert original["differences"][0]["classification"] == \
+        "rule_parameter_changed"
+    expected_key = original["differences"][0]["record_key"]
+
+    tampered_decision(
+        out,
+        lambda decision: decision["differences"][0].__setitem__(
+            "classification", "downstream_amount_changed"))
+
+    rc = verify_cli(out)
+    payload = json.loads(capsys.readouterr().out)
+    verify = published_verify(out)
+    assert rc == 1
+    assert payload["published"] is False
+    _assert_not_published(out, verify)
+    assert verify["recompute"]["first_divergence"] == {
+        "record_key": expected_key,
+        "field": "differences[0].classification",
+        "expected": "rule_parameter_changed",
+        "actual": "downstream_amount_changed",
+    }
+
+
+def _cause_mutations():
+    def explanation(decision):
+        decision["differences"][0]["cause"]["explanation"] = "任意文本"
+
+    def primary_basis(decision):
+        decision["differences"][0]["cause"]["primary_basis"]["quote"] = \
+            "任意条款"
+
+    return [
+        ("explanation", "differences[0].cause.explanation", explanation),
+        ("primary-basis", "differences[0].cause.primary_basis.quote",
+         primary_basis),
+    ]
+
+
+@pytest.mark.parametrize(
+    "name,field,mutate", _cause_mutations(),
+    ids=[item[0] for item in _cause_mutations()])
+def test_tampered_difference_cause_with_reseal_is_mismatch(
+        tmp_path, capsys, name, field, mutate):
+    out, _ = prepare(tmp_path)
+    capsys.readouterr()
+    tampered_decision(out, mutate)
+
+    rc = verify_cli(out)
+    payload = json.loads(capsys.readouterr().out)
+    verify = published_verify(out)
+    assert rc == 1, name
+    assert payload["published"] is False
+    _assert_not_published(out, verify)
+    assert verify["recompute"]["first_divergence"]["record_key"] == \
+        "tax-claim-child-education"
+    assert verify["recompute"]["first_divergence"]["field"] == field
+
+
+def _applicability_mutations():
+    def selection_reason(decision):
+        decision["applicability"]["primary"]["selection_reason"] = "任意理由"
+
+    def primary_adopted(decision):
+        primary = decision["applicability"]["primary"]
+        primary["adopted"] = False
+        primary["not_adopted_reason"] = "任意排除理由"
+
+    def contrast_adopted(decision):
+        contrast = decision["applicability"]["contrast"]
+        contrast["adopted"] = True
+        contrast.pop("not_adopted_reason")
+
+    return [
+        ("selection-reason", "applicability.primary.selection_reason",
+         selection_reason),
+        ("primary-adopted", "applicability.primary.adopted", primary_adopted),
+        ("contrast-adopted", "applicability.contrast.adopted", contrast_adopted),
+    ]
+
+
+@pytest.mark.parametrize(
+    "name,field,mutate", _applicability_mutations(),
+    ids=[item[0] for item in _applicability_mutations()])
+def test_tampered_applicability_with_reseal_is_mismatch(
+        tmp_path, capsys, name, field, mutate):
+    out, _ = prepare(tmp_path)
+    capsys.readouterr()
+    tampered_decision(out, mutate)
+
+    rc = verify_cli(out)
+    payload = json.loads(capsys.readouterr().out)
+    verify = published_verify(out)
+    assert rc == 1, name
+    assert payload["published"] is False
+    _assert_not_published(out, verify)
+    assert verify["recompute"]["first_divergence"]["record_key"] == MATTER_ID
+    assert verify["recompute"]["first_divergence"]["field"] == field
+
+
+def test_deleted_difference_with_reseal_is_mismatch(tmp_path, capsys):
+    out, _ = prepare(tmp_path)
+    capsys.readouterr()
+    original = load(out / DECISION_REL)
+    count = len(original["differences"])
+    tampered_decision(out, lambda decision: decision["differences"].pop())
+
+    rc = verify_cli(out)
+    payload = json.loads(capsys.readouterr().out)
+    verify = published_verify(out)
+    assert rc == 1
+    assert payload["published"] is False
+    _assert_not_published(out, verify)
+    assert verify["recompute"]["first_divergence"] == {
+        "record_key": MATTER_ID,
+        "field": "differences.length",
+        "expected": str(count),
+        "actual": str(count - 1),
+    }
+
+
+def test_reordered_differences_with_reseal_is_mismatch(tmp_path, capsys):
+    out, _ = prepare(tmp_path)
+    capsys.readouterr()
+
+    def swap_first_two(decision):
+        differences = decision["differences"]
+        differences[0], differences[1] = differences[1], differences[0]
+
+    tampered_decision(out, swap_first_two)
+
+    rc = verify_cli(out)
+    payload = json.loads(capsys.readouterr().out)
+    verify = published_verify(out)
+    assert rc == 1
+    assert payload["published"] is False
+    _assert_not_published(out, verify)
+    assert verify["recompute"]["first_divergence"]["field"].startswith(
+        "differences[0].")
+
+
+def test_tampered_record_message_with_reseal_is_mismatch(tmp_path, capsys):
+    out, _ = prepare(tmp_path)
+    capsys.readouterr()
+    original = load(out / DECISION_REL)
+    expected_key = original["results"][0]["records"][0]["record_key"]
+    tampered_decision(
+        out,
+        lambda decision: decision["results"][0]["records"][0].__setitem__(
+            "message", "任意文本"))
+
+    rc = verify_cli(out)
+    payload = json.loads(capsys.readouterr().out)
+    verify = published_verify(out)
+    assert rc == 1
+    assert payload["published"] is False
+    _assert_not_published(out, verify)
+    assert verify["recompute"]["first_divergence"] == {
+        "record_key": expected_key,
+        "field": "results[0].records[0].message",
+        "expected": original["results"][0]["records"][0]["message"],
+        "actual": "任意文本",
+    }
+
+
 def test_tampered_bytes_without_reseal_fail_integrity(tmp_path, capsys):
     out, _ = prepare(tmp_path)
     capsys.readouterr()

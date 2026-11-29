@@ -491,8 +491,13 @@ def _seal(decision: dict) -> dict:
     return decision
 
 
-def assemble(matter: dict, basis: Basis) -> Tuple[dict, int]:
-    reports = run_coordinates(matter, basis)
+def build_decision(matter: dict, reports: List[Report]) -> dict:
+    """由器官报告组装判定书（纯函数）：assemble 与 verify 共用同一实质内容。
+
+    verify 从独立重跑得到的 ``reports`` 调用本函数生成期望判定书，再与被核
+    decision 逐字段比较；assemble 调用的也是本函数，保证同一输入的判定书字节
+    不变。
+    """
     blocking = open_blocking_pending(matter)
     masked = bool(blocking)
     digest = facts_sha256(matter["facts"])
@@ -546,9 +551,16 @@ def assemble(matter: dict, basis: Basis) -> Tuple[dict, int]:
     }
     _seal(decision)
     validate_decision(decision, matter)
+    return decision
+
+
+def assemble(matter: dict, basis: Basis) -> Tuple[dict, int]:
+    reports = run_coordinates(matter, basis)
+    decision = build_decision(matter, reports)
+    stale = decision["stale"]
     exit_code = EXIT_BLOCKED if (
-        masked or stale["is_stale"]
-        or any(result["verdict"] == FAIL for result in results)
+        decision["status"] == "blocked" or stale["is_stale"]
+        or any(result["verdict"] == FAIL for result in decision["results"])
     ) else EXIT_OK
     return decision, exit_code
 
@@ -705,6 +717,7 @@ __all__ = [
     "run_coordinate",
     "run_coordinates",
     "decide",
+    "build_decision",
     "assemble",
     "write_decision",
     "validate_decision",

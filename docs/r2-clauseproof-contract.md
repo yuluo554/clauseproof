@@ -28,6 +28,8 @@
 三件套，三件与 staging 逐字节一致。`mismatched` / `blocked` / `contract_violation`
 只写 staging verify：不发布、不覆盖旧最终文件；失败不删除旧最终文件。
 `accepted` / `final` 仍在禁止之列，发布不会改写 `decision.status`。
+“全部 matched”指独立重跑除逐条 `records` 的 `verdict`/`amount` 外，还核对了
+`differences`（对照差）与 `applicability`（适用性）；任何实质差异都不得发布。
 
 ## 1. 通用约定
 
@@ -258,6 +260,13 @@ schema：[`docs/schemas/decision-verify.schema.json`](schemas/decision-verify.sc
 `trusted_decision_numbers` 恒 `false`；`coordinate_results[].recomputed_result_amount`
 由独立重跑产生后，才允许与 decision 比对。比对一致只说明“重跑一致”，
 不说明规则本身正确，也不说明事实真实。
+
+**verify 的比较面（R2.1b-fix1）**：独立重跑除逐条 `records` 的 `verdict`/`amount`
+外，还从同一事实卡重算并核对 `differences`（`delta` 算术、`classification`、
+`cause.kind/explanation/primary_basis/contrast_basis`）与 `applicability`
+（`adopted`、`selection_reason`、`not_adopted_reason`）。任一项不符即
+`recompute.status=mismatched`、`outcome=mismatched`、聚合码 1，并写
+`first_divergence` 指向首个差异；此时不得发布、不得覆盖旧最终文件。
 
 ## 5. 聚合工作流退出码
 

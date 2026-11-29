@@ -4,7 +4,9 @@
 
 * **数值来源**：每坐标从 matter 的 ``facts`` 重建 subject（只有 ``year`` 变化），
   主/对照各调用一次 ``income-tax``；decision 的 ``amount`` / ``result`` /
-  ``differences`` 只在重算完成后逐项比较时读取，绝不作为输入或计算基准；
+  ``differences`` / ``applicability`` 只在重算完成后逐项比较时读取，绝不作为
+  输入或计算基准；期望判定书由与 assemble 共用的
+  :func:`clauseproof.r2.decision.build_decision` 从独立重跑报告生成；
 * **两层校验分开**：``integrity`` 只回答“字节是否被改”（``content_sha256`` 与
   ``artifact_sha256``），``recompute`` 回答“从事实卡重算是否得到同一结论”；
   ``asserts_correctness`` 恒 ``false``；
@@ -36,6 +38,7 @@ from clauseproof.r2.decision import (
     _record_amount,
     _report_verdict,
     _unique_keys,
+    build_decision,
     run_coordinates,
 )
 from clauseproof.r2.errors import R2ContractError, R2InputError
@@ -379,6 +382,117 @@ def _compare(decision: dict, expected: List[List[Tuple[str, str, Optional[str]]]
 
 
 # ---------------------------------------------------------------------------
+# 整份判定书的实质比较：records 之外还必须核对 differences / applicability 等
+# ---------------------------------------------------------------------------
+# 比较顺序决定 first_divergence：记录级 verdict/amount 已在 _compare 先查；
+# 其余字段按“对照差 → 适用性 → 逐坐标结果 → 身份/状态”排列。
+_COMPARE_FIELDS = (
+    "differences",
+    "applicability",
+    "results",
+    "coordinates",
+    "facts",
+    "pending",
+    "status",
+    "stale",
+    "disclaimer",
+    "schema_version",
+    "decision_id",
+    "matter_id",
+    "matter_sha256",
+    "facts_sha256",
+    "storage",
+    "recompute",
+)
+
+
+def _same_scalar(expected: Any, actual: Any) -> bool:
+    """类型也相等才算相等（避免 ``True == 1`` 之类的宽松比较）。"""
+    return type(expected) is type(actual) and expected == actual
+
+
+def _first_field_diff(expected: Any, actual: Any, path: str
+                      ) -> Optional[Tuple[str, str, str]]:
+    """按期望对象的声明顺序返回首个差异 ``(path, expected, actual)``。"""
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict):
+            return (path, _display(expected), _display(actual))
+        for key in expected:
+            child = "%s.%s" % (path, key)
+            if key not in actual:
+                return (child, _display(expected[key]), "(missing)")
+            diff = _first_field_diff(expected[key], actual[key], child)
+            if diff is not None:
+                return diff
+        for key in actual:
+            if key not in expected:
+                child = "%s.%s" % (path, key)
+                return (child, "(absent)", _display(actual[key]))
+        return None
+    if isinstance(expected, list):
+        if not isinstance(actual, list):
+            return (path, _display(expected), _display(actual))
+        if len(expected) != len(actual):
+            return ("%s.length" % path, str(len(expected)), str(len(actual)))
+        for index, (left, right) in enumerate(zip(expected, actual)):
+            diff = _first_field_diff(left, right, "%s[%d]" % (path, index))
+            if diff is not None:
+                return diff
+        return None
+    if _same_scalar(expected, actual):
+        return None
+    return (path, _display(expected), _display(actual))
+
+
+def _anchor_record_key(field: str, expected_decision: dict,
+                       fallback: str) -> str:
+    """first_divergence 的 record_key：能定位到记录/差异时用其 key，否则用事项 ID。"""
+    match = re.match(r"^differences\[([0-9]+)\]", field)
+    if match:
+        differences = expected_decision.get("differences")
+        index = int(match.group(1))
+        if isinstance(differences, list) and index < len(differences):
+            key = differences[index].get("record_key")
+            if is_safe_id(key):
+                return key
+    match = re.match(r"^results\[([0-9]+)\]\.records\[([0-9]+)\]", field)
+    if match:
+        results = expected_decision.get("results")
+        coordinate_index, record_index = int(match.group(1)), int(match.group(2))
+        if isinstance(results, list) and coordinate_index < len(results):
+            records = results[coordinate_index].get("records")
+            if isinstance(records, list) and record_index < len(records):
+                key = records[record_index].get("record_key")
+                if is_safe_id(key):
+                    return key
+    return fallback
+
+
+def _compare_decision(decision: dict, expected_decision: dict,
+                      matter_id: str) -> Optional[dict]:
+    """把被核 decision 与独立重跑组装出的期望判定书逐字段比较。
+
+    期望对象本身由 :func:`build_decision` 生成并已通过 ``validate_decision``；
+    这里不比较 ``content_sha256`` / ``integrity.artifact_sha256``（身份封印，
+    由 integrity 单独回答）。
+    """
+    fallback = matter_id if is_safe_id(matter_id) else "decision"
+    for field in _COMPARE_FIELDS:
+        diff = _first_field_diff(
+            expected_decision.get(field), decision.get(field), field)
+        if diff is not None:
+            path, expected, actual = diff
+            return {
+                "record_key": _anchor_record_key(
+                    path, expected_decision, fallback),
+                "field": path,
+                "expected": expected,
+                "actual": actual,
+            }
+    return None
+
+
+# ---------------------------------------------------------------------------
 # verify 对象
 # ---------------------------------------------------------------------------
 def _coordinate_result(index: int, coordinate: dict, digest: str,
@@ -494,6 +608,9 @@ def verify_and_publish(matter: dict, basis, decision: dict,
     amounts = [_result_amount(report) for report in reports]
     verdicts = ["blocked" if blocking else _report_verdict(report)
                 for report in reports]
+    # 与 assemble 共用同一纯函数：期望判定书只由 matter + 独立重跑报告生成，
+    # 不含 decision 的任何内容；differences / applicability 因此也在核对范围内。
+    expected_decision = build_decision(matter, reports)
 
     # decision 的 verdict/amount 从这一行之后才被读取：先查阻断形态，再逐项比对。
     if integrity_matched and violation is None and blocking:
@@ -510,6 +627,8 @@ def verify_and_publish(matter: dict, basis, decision: dict,
     else:
         try:
             per, first = _compare(decision, expected)
+            structural = _compare_decision(
+                decision, expected_decision, matter["matter_id"])
         except _Violation as exc:
             if integrity_matched:
                 violation = str(exc)
@@ -517,12 +636,16 @@ def verify_and_publish(matter: dict, basis, decision: dict,
             recompute_status = "blocked"
             message = violation or str(exc)
         else:
+            if first is None:
+                first = structural
             compared_total = sum(item[0] for item in per)
             matched_total = sum(item[1] for item in per)
-            recompute_status = ("matched" if compared_total == matched_total
-                                and compared_total > 0 else "mismatched")
+            recompute_status = (
+                "matched" if compared_total == matched_total
+                and compared_total > 0 and structural is None
+                else "mismatched")
             if recompute_status == "matched":
-                message = "独立重跑与 decision 逐项一致"
+                message = "独立重跑与 decision 逐项一致（records/differences/applicability）"
             else:
                 message = "独立重跑与 decision 不一致"
 

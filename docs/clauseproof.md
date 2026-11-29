@@ -89,6 +89,10 @@ clauseproof decision verify \
 - `decision verify` 从 matter 的 `facts` 独立重跑（主/对照各一次器官），
   decision 的 `amount`/`result`/`differences` 只在重算完成后逐项比较时读取；
   `numbers_source=recomputed_from_matter_facts`、`trusted_decision_numbers=false`。
+  verify 比对 **records + differences + applicability**：除逐条 `verdict`/`amount` 外，
+  还核对 `differences`（`delta` 算术、`classification`、`cause` 各字段）与
+  `applicability`（`adopted` 与选择/排除理由）；任何实质差异都记
+  `recompute.status=mismatched`、聚合码 1，不发布。
 - 先写 `.staging/<matter_id>.verify.json`；只有 `outcome=matched` 才用临时文件 +
   `os.replace` 原子发布 `<matter_id>.matter.json` / `.decision.json` / `.verify.json`，
   三件与 staging 逐字节一致；`mismatched` / `blocked` / `contract_violation`
