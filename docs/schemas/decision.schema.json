@@ -1,0 +1,747 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://clauseproof.local/schemas/decision.schema.json",
+  "title": "clauseproof R2.0 decision（复核判定书契约）",
+  "description": "R2.0 契约对象：同一事实卡在主/对照两个规则坐标上的逐项结论、计算过程、适用性与未采用理由、差异分类。R2.0 不允许 accepted/final 状态；运行时 decision 命令尚未实现。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "decision_id",
+    "matter_id",
+    "matter_sha256",
+    "status",
+    "coordinates",
+    "facts",
+    "facts_sha256",
+    "applicability",
+    "results",
+    "differences",
+    "pending",
+    "integrity",
+    "recompute",
+    "stale",
+    "disclaimer",
+    "storage",
+    "content_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "r2.0"
+    },
+    "decision_id": {
+      "$ref": "#/definitions/safeId"
+    },
+    "matter_id": {
+      "$ref": "#/definitions/safeId"
+    },
+    "matter_sha256": {
+      "$ref": "#/definitions/sha256"
+    },
+    "status": {
+      "enum": ["draft", "staged", "blocked", "incomplete", "rejected"],
+      "description": "R2.0 契约阶段禁止 accepted/final：只有 R2.1 实现发布门并通过测试后才允许新增。"
+    },
+    "coordinates": {
+      "type": "array",
+      "description": "有序坐标对：[0] 主坐标，[1] 对照坐标。两项完全相同必须被拒绝。",
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/coordinate"
+      }
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/fact"
+      }
+    },
+    "facts_sha256": {
+      "$ref": "#/definitions/sha256"
+    },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "contrast"],
+      "properties": {
+        "primary": {
+          "$ref": "#/definitions/applicabilityEntry"
+        },
+        "contrast": {
+          "$ref": "#/definitions/applicabilityEntry"
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/definitions/result"
+      }
+    },
+    "differences": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/difference"
+      }
+    },
+    "pending": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/pending"
+      }
+    },
+    "integrity": {
+      "$ref": "#/definitions/integrity"
+    },
+    "recompute": {
+      "$ref": "#/definitions/recompute"
+    },
+    "stale": {
+      "$ref": "#/definitions/stale"
+    },
+    "disclaimer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "storage": {
+      "$ref": "#/definitions/storage"
+    },
+    "content_sha256": {
+      "$ref": "#/definitions/sha256"
+    }
+  },
+  "definitions": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "safeId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$",
+      "not": {
+        "pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(\\..*)?$"
+      },
+      "description": "拒绝 Windows 保留名 CON/PRN/AUX/NUL/COM1-9/LPT1-9 的任意大小写及保留名+扩展名形态；不含冒号、斜杠、反斜杠。"
+    },
+    "dateString": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "rulesetIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pack_id", "pack_version", "pack_file", "pack_sha256"],
+      "properties": {
+        "pack_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "pack_version": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "pack_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.json$"
+        },
+        "pack_sha256": {
+          "$ref": "#/definitions/sha256"
+        }
+      }
+    },
+    "coordinate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["year", "region", "ruleset"],
+      "properties": {
+        "year": {
+          "type": "integer",
+          "minimum": 2019,
+          "maximum": 2100
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^(CN|[0-9]{6})$"
+        },
+        "ruleset": {
+          "$ref": "#/definitions/rulesetIdentity"
+        }
+      }
+    },
+    "factSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_type", "ref_id", "locator", "retrieved_at"],
+      "properties": {
+        "source_type": {
+          "enum": ["user_provided", "official_document", "system_record"]
+        },
+        "ref_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^:\\\\]+$"
+        },
+        "retrieved_at": {
+          "$ref": "#/definitions/dateString"
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact_id", "kind", "value", "source"],
+      "properties": {
+        "fact_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "kind": {
+          "enum": ["amount", "count", "ratio", "date", "boolean", "text"]
+        },
+        "value": {
+          "type": ["string", "number", "boolean"]
+        },
+        "unit": {
+          "enum": ["CNY", "months", "persons", "ratio", "days", "none"]
+        },
+        "source": {
+          "$ref": "#/definitions/factSource"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "amount"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["unit"],
+            "properties": {
+              "unit": {
+                "const": "CNY"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "count"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["unit"],
+            "properties": {
+              "unit": {
+                "enum": ["months", "persons"]
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ratio"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["unit"],
+            "properties": {
+              "unit": {
+                "const": "ratio"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^(0(\\.[0-9]+)?|1(\\.0+)?)$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "date"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/definitions/dateString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "boolean"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "text"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "basisRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clause_id", "path", "version", "status"],
+      "properties": {
+        "clause_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "法条/规则条目标识；可含冒号与中文，仅作溯源，不参与文件名组装。"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/definitions/dateString"
+        },
+        "status": {
+          "enum": ["verified", "pending"],
+          "description": "verified = 规则包条目 status 为已核对；pending = 待核对。"
+        },
+        "quote": {
+          "type": "string"
+        }
+      }
+    },
+    "calculation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["formula", "substitution", "result", "rounding"],
+      "properties": {
+        "formula": {
+          "type": "string",
+          "minLength": 1
+        },
+        "substitution": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intermediate": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "result": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rounding": {
+          "enum": ["ROUND_HALF_UP", "none"]
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_key", "organ_record_id", "verdict", "message", "basis_ref", "calculation"],
+      "properties": {
+        "record_key": {
+          "$ref": "#/definitions/safeId"
+        },
+        "organ_record_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "enum": ["pass", "fail", "not_applicable", "blocked"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "amount": {
+          "type": "string",
+          "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+        },
+        "basis_ref": {
+          "$ref": "#/definitions/basisRef"
+        },
+        "calculation": {
+          "$ref": "#/definitions/calculation"
+        },
+        "evidence": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "basis_ref": {
+                "properties": {
+                  "status": {
+                    "const": "pending"
+                  }
+                },
+                "required": ["status"]
+              }
+            },
+            "required": ["basis_ref"]
+          },
+          "then": {
+            "properties": {
+              "verdict": {
+                "enum": ["blocked", "not_applicable"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "recordSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record_count", "pass_count", "fail_count", "not_applicable_count", "blocked_count"],
+      "properties": {
+        "record_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pass_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fail_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_applicable_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coordinate_index", "coordinate_role", "ruleset", "facts_sha256", "verdict", "records", "summary"],
+      "properties": {
+        "coordinate_index": {
+          "enum": [0, 1]
+        },
+        "coordinate_role": {
+          "enum": ["primary", "contrast"]
+        },
+        "ruleset": {
+          "$ref": "#/definitions/rulesetIdentity"
+        },
+        "facts_sha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "verdict": {
+          "enum": ["pass", "fail", "not_applicable", "blocked"]
+        },
+        "records": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/record"
+          }
+        },
+        "summary": {
+          "$ref": "#/definitions/recordSummary"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "coordinate_index": {
+                "const": 0
+              }
+            },
+            "required": ["coordinate_index"]
+          },
+          "then": {
+            "properties": {
+              "coordinate_role": {
+                "const": "primary"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coordinate_index": {
+                "const": 1
+              }
+            },
+            "required": ["coordinate_index"]
+          },
+          "then": {
+            "properties": {
+              "coordinate_role": {
+                "const": "contrast"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "applicabilityEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adopted", "selection_reason"],
+      "properties": {
+        "adopted": {
+          "type": "boolean"
+        },
+        "selection_reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "not_adopted_reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "adopted": {
+                "const": false
+              }
+            },
+            "required": ["adopted"]
+          },
+          "then": {
+            "required": ["not_adopted_reason"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "adopted": {
+                "const": true
+              }
+            },
+            "required": ["adopted"]
+          },
+          "then": {
+            "not": {
+              "required": ["not_adopted_reason"]
+            }
+          }
+        }
+      ]
+    },
+    "differenceSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict"],
+      "properties": {
+        "amount": {
+          "type": "string",
+          "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+        },
+        "verdict": {
+          "enum": ["pass", "fail", "not_applicable", "blocked"]
+        }
+      }
+    },
+    "differenceCause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "explanation", "primary_basis", "contrast_basis"],
+      "properties": {
+        "kind": {
+          "enum": ["rule_parameter_changed", "policy_applicability_changed", "rule_added", "rule_removed", "downstream", "none"]
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "primary_basis": {
+          "$ref": "#/definitions/basisRef"
+        },
+        "contrast_basis": {
+          "$ref": "#/definitions/basisRef"
+        }
+      }
+    },
+    "difference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["difference_id", "record_key", "classification", "primary", "contrast", "cause"],
+      "properties": {
+        "difference_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "record_key": {
+          "$ref": "#/definitions/safeId"
+        },
+        "classification": {
+          "enum": ["rule_parameter_changed", "policy_applicability_changed", "rule_added", "rule_removed", "conclusion_changed", "downstream_amount_changed", "unchanged"]
+        },
+        "primary": {
+          "$ref": "#/definitions/differenceSide"
+        },
+        "contrast": {
+          "$ref": "#/definitions/differenceSide"
+        },
+        "delta": {
+          "type": "string",
+          "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+          "description": "delta = contrast − primary。"
+        },
+        "cause": {
+          "$ref": "#/definitions/differenceCause"
+        }
+      }
+    },
+    "pending": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pending_id", "description", "blocking", "status"],
+      "properties": {
+        "pending_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": ["open", "closed"]
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "artifact_sha256", "asserts_correctness"],
+      "properties": {
+        "scope": {
+          "const": "artifact_bytes_only",
+          "description": "完整性只覆盖工件字节，不得冒充判定正确性。"
+        },
+        "artifact_sha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "asserts_correctness": {
+          "const": false
+        }
+      }
+    },
+    "recompute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "status"],
+      "properties": {
+        "scope": {
+          "const": "independent_rerun"
+        },
+        "status": {
+          "const": "not_run",
+          "description": "R2.0 的 decision 不得自带 matched/mismatched；独立重跑结论只能由 decision-verify 产出。"
+        },
+        "verifier_id": {
+          "$ref": "#/definitions/safeId"
+        }
+      }
+    },
+    "stale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["is_stale", "based_on_matter_sha256"],
+      "properties": {
+        "is_stale": {
+          "type": "boolean"
+        },
+        "based_on_matter_sha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["staging_dir", "file_name"],
+      "properties": {
+        "staging_dir": {
+          "const": ".staging"
+        },
+        "file_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.decision\\.json$"
+        }
+      }
+    }
+  }
+}

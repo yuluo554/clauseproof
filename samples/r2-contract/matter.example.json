@@ -1,0 +1,125 @@
+{
+  "schema_version": "r2.0",
+  "matter_id": "M-2022-IT-001",
+  "status": "draft",
+  "event": {
+    "event_date": "2022-12-31",
+    "region": "CN"
+  },
+  "questions": [
+    {
+      "question_id": "Q-TAX-YEAR",
+      "text": "2022 纳税年度综合所得与专项附加扣除应按哪一册规则计算？"
+    }
+  ],
+  "facts": [
+    {
+      "fact_id": "FACT-MONTHLY-GROSS",
+      "kind": "amount",
+      "value": "20000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-PAYROLL-2022",
+        "locator": "payroll/2022/monthly-gross",
+        "retrieved_at": "2026-11-29"
+      }
+    },
+    {
+      "fact_id": "FACT-MONTH-COUNT",
+      "kind": "count",
+      "value": 12,
+      "unit": "months",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-PAYROLL-2022",
+        "locator": "payroll/2022/month-count",
+        "retrieved_at": "2026-11-29"
+      }
+    },
+    {
+      "fact_id": "FACT-SPECIAL-DEDUCTION",
+      "kind": "amount",
+      "value": "0.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-PAYROLL-2022",
+        "locator": "payroll/2022/special-deduction",
+        "retrieved_at": "2026-11-29"
+      }
+    },
+    {
+      "fact_id": "FACT-CHILD-COUNT",
+      "kind": "count",
+      "value": 1,
+      "unit": "persons",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-CLAIMS-2022",
+        "locator": "claims/child-education/children",
+        "retrieved_at": "2026-11-29"
+      }
+    },
+    {
+      "fact_id": "FACT-CHILD-SHARE",
+      "kind": "ratio",
+      "value": "1.0",
+      "unit": "ratio",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-CLAIMS-2022",
+        "locator": "claims/child-education/share-ratio",
+        "retrieved_at": "2026-11-29"
+      }
+    },
+    {
+      "fact_id": "FACT-ELDERLY-ONLY-CHILD",
+      "kind": "boolean",
+      "value": true,
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-CLAIMS-2022",
+        "locator": "claims/support-elderly/only-child",
+        "retrieved_at": "2026-11-29"
+      }
+    }
+  ],
+  "coordinates": [
+    {
+      "year": 2022,
+      "region": "CN",
+      "ruleset": {
+        "pack_id": "income-tax",
+        "pack_version": "2026-10-07",
+        "pack_file": "ruleset-2022.json",
+        "pack_sha256": "26840cab2aa720d7133604bb6a2dfcd97de8b416cd8d4fc9c6958c144837bd01"
+      }
+    },
+    {
+      "year": 2023,
+      "region": "CN",
+      "ruleset": {
+        "pack_id": "income-tax",
+        "pack_version": "2026-10-07",
+        "pack_file": "ruleset-2023.json",
+        "pack_sha256": "03c0d7fedaf44af1514fe5c3b66355d6c7ab2dcce609533a5952edd95d804861"
+      }
+    }
+  ],
+  "pending": [],
+  "provenance": {
+    "synthetic": true,
+    "purpose": "contract-example",
+    "not_legal_advice": true,
+    "not_real_case": true
+  },
+  "stale": {
+    "is_stale": false
+  },
+  "storage": {
+    "staging_dir": ".staging",
+    "file_name": "M-2022-IT-001.matter.json"
+  },
+  "content_sha256": "89ad702fe297aa05e3230ca596e7ab8dfd752788ebf4918ed43696f0fd22aa76"
+}

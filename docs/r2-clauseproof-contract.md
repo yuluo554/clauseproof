@@ -1,0 +1,319 @@
+# clauseproof R2.0 · 对照样本与判定书契约
+
+> **状态：契约已定义，运行命令未实现。**
+> 本文锁定 `matter` / `decision` / `decision-verify` 三个对象的字段、哈希、文件名、
+> 失败暂存与聚合退出码。R2.0 不新增运行时代码，不实现 `matter` / `decision` 子命令。
+> schema 位于 [`docs/schemas/`](schemas/)，R2.0 的实测证据见 [`docs/r2-case-gate.md`](r2-case-gate.md)。
+
+## 0. 适用范围
+
+| 项 | R2.0 口径 |
+|---|---|
+| 产品亮点 | 同一事实按事项时点/地区选择规则坐标，并说明主坐标与对照坐标的结论差 |
+| 契约对象 | `matter`、`decision`、`decision-verify` |
+| schema 版本 | `schema_version = "r2.0"` |
+| 已实现命令 | 仅 `list` / `check`（记录级，未改） |
+| 未实现命令 | `matter init`、`matter decide`、`decision assemble`、`decision verify` |
+| 判定书状态 | 禁止 `accepted` / `final`；R2.0 不允许发布最终判定书 |
+| 样例 | 合成契约示例，`provenance.synthetic=true`，不是法律意见/真实案件 |
+
+## 1. 通用约定
+
+### 1.1 稳定 ID 与 Windows 保留名
+
+`matter_id`、`decision_id`、`verify_id`、`question_id`、`fact_id`、`source.ref_id`、
+`pending_id`、`difference_id`、`record_key`、`pack_id`、`verifier_id` 使用同一个 `safeId` 定义：
+
+```text
+^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$
+```
+
+并额外拒绝（任意大小写、可带扩展名）：
+
+```text
+CON / PRN / AUX / NUL / COM1-9 / LPT1-9
+```
+
+schema 里用 `not.pattern` 落实，不是只写在文档里：
+
+```json
+"not": {
+  "pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(\\..*)?$"
+}
+```
+
+因此 `CON`、`con`、`CON.txt`、`LPT9.x`、`COM1` 被拒绝；
+`CONTRACT-001`、`COM10`、`NULL_POINT` 不被误伤。
+
+> `basis_ref.clause_id` 是法条/规则条目标识（可含冒号与中文），只用于溯源，
+> **不参与**文件名或路径组装，因此不使用 `safeId`。所有会进入文件名/路径的 ID 都是 `safeId`。
+
+### 1.2 文件名、暂存区与后缀白名单
+
+逻辑 ID 与文件名分离。文件名一律以 `matter_id` 为基名：
+
+| 对象 | 最终文件名 | 暂存文件名 |
+|---|---|---|
+| matter | `<matter_id>.matter.json` | `.staging/<matter_id>.matter.json` |
+| decision | `<matter_id>.decision.json` | `.staging/<matter_id>.decision.json` |
+| verify | `<matter_id>.verify.json` | `.staging/<matter_id>.verify.json` |
+
+规则：
+
+1. 文件名不得含冒号（Windows 盘符/ADS 风险）；`safeId` 已排除冒号、斜杠、反斜杠。
+2. 三个文件同基名；`decision_id` / `verify_id` 是对象身份，不改变文件名。
+3. 输出目录只允许 `.matter.json` / `.decision.json` / `.verify.json` 三类后缀；
+   暂存区 `.staging/` 下镜像同名文件。不允许 `.json`、`.tmp`、`.bak` 等旁路后缀。
+4. 失败时只允许留下 `.staging/` 下的未完成文件；不得把半成品发布到最终目录。
+
+### 1.3 规范化 JSON 与哈希链
+
+规范化：UTF-8；`sort_keys=true`；分隔符 `,` 与 `:`；`ensure_ascii=false`；无尾随换行。
+等价于：
+
+```python
+json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+```
+
+| 字段 | 覆盖范围 | 用途 |
+|---|---|---|
+| `facts_sha256` | 规范化后的 `facts` 数组（不含 year/region/ruleset） | 证明主/对照消费同一事实卡 |
+| `content_sha256` | 对象去掉自身 `content_sha256` 后的规范化 JSON | 对象内容身份 |
+| `integrity.artifact_sha256` | 对象去掉 `content_sha256` 与 `integrity.artifact_sha256` 后的规范化 JSON | 字节完整性，不证明正确性 |
+| `matter_sha256` | `matter.content_sha256` | decision/verify 对齐事项 |
+| `decision_sha256` | `decision.content_sha256` | verify 对齐判定书 |
+| `stale.based_on_*` | 上述内容哈希 | 判断是否过期 |
+
+`facts_sha256` 不包含坐标 year/region/ruleset：同一事实卡在两个坐标上必须得到同一哈希；
+坐标进入 `coordinates[i]` 与器官适配层的 `subject.year`，不进入事实值。
+
+### 1.4 stale
+
+| 对象 | stale 判定 |
+|---|---|
+| `matter` | `stale.is_stale=true` 表示事实卡在声明后又被改动；可带 `reason` / `against_sha256` |
+| `decision` | `stale.based_on_matter_sha256 != 当前 matter.content_sha256` → stale |
+| `verify` | `stale.based_on_decision_sha256 != 当前 decision.content_sha256` → stale |
+
+stale 的 decision/verify 不得被当作当前结论使用；必须重新组装/重跑。
+
+## 2. `matter`（事项事实卡）
+
+schema：[`docs/schemas/matter.schema.json`](schemas/matter.schema.json)
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `schema_version` | ✅ | 常量 `"r2.0"` |
+| `matter_id` | ✅ | `safeId`；稳定、可复现；不随文件名变化 |
+| `status` | ✅ | `draft` / `staged` / `locked` |
+| `event.event_date` | ✅ | `YYYY-MM-DD`；事项发生时点；不得缺省 |
+| `event.region` | ✅ | `CN`（全国）或六位行政区划代码；不得缺省 |
+| `questions` | ✅ | 至少 1 条；`question_id` + `text` |
+| `facts` | ✅ | 至少 1 条；事实值、单位、来源、定位、取得日期 |
+| `coordinates` | ✅ | **有序坐标对，恰好 2 项**：`[0]` 主坐标，`[1]` 对照坐标；`uniqueItems=true`，两项完全相同必须被拒绝 |
+| `pending` | ✅ | 待核对/缺证项；`blocking` + `status` |
+| `provenance` | 可选 | `synthetic` + `purpose`；契约示例必须 `synthetic=true` 且 `purpose="contract-example"`，并置 `not_legal_advice=true` / `not_real_case=true` |
+| `stale` | ✅ | `is_stale`；可选 `reason` / `against_sha256` |
+| `storage` | ✅ | `staging_dir=".staging"` + `file_name`（`.matter.json`） |
+| `content_sha256` | ✅ | 见 §1.3 |
+
+事实对象：
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `fact_id` | ✅ | `safeId` |
+| `kind` | ✅ | `amount` / `count` / `ratio` / `date` / `boolean` / `text` |
+| `value` | ✅ | `amount` 为两位小数金额字符串；`count` 为非负整数；`ratio` 为 0–1 字符串；`date` 为日期；`boolean` 为布尔；`text` 为非空字符串 |
+| `unit` | 条件 | `amount→CNY`；`count→months/persons`；`ratio→ratio`；其余按需 |
+| `source.source_type` | ✅ | `user_provided` / `official_document` / `system_record` |
+| `source.ref_id` | ✅ | `safeId` |
+| `source.locator` | ✅ | 来源内定位；不得含冒号或反斜杠 |
+| `source.retrieved_at` | ✅ | `YYYY-MM-DD` |
+
+坐标对象：
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `year` | ✅ | 整数；schema 允许 2019–2100，具体注册表由产品层校验（R2.0 样本 = income-tax 2019–2026） |
+| `region` | ✅ | `CN` 或六位行政区划代码 |
+| `ruleset.pack_id` | ✅ | `safeId` |
+| `ruleset.pack_version` | ✅ | `YYYY-MM-DD`（本条数据核对日期） |
+| `ruleset.pack_file` | ✅ | 文件名（`.json`），不含路径/冒号 |
+| `ruleset.pack_sha256` | ✅ | 64 位十六进制；规则包位级身份 |
+
+## 3. `decision`（复核判定书）
+
+schema：[`docs/schemas/decision.schema.json`](schemas/decision.schema.json)
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `schema_version` | ✅ | 常量 `"r2.0"` |
+| `decision_id` | ✅ | `safeId` |
+| `matter_id` | ✅ | `safeId`；必须与来源 matter 一致（产品层校验） |
+| `matter_sha256` | ✅ | 必须等于 `matter.content_sha256` |
+| `status` | ✅ | `draft` / `staged` / `blocked` / `incomplete` / `rejected`；**不含 `accepted` / `final`** |
+| `coordinates` | ✅ | 与 matter 一致的有序坐标对；`uniqueItems=true` |
+| `facts` | ✅ | 与 matter 同一事实卡（去坐标后的快照） |
+| `facts_sha256` | ✅ | `facts` 数组规范化哈希 |
+| `applicability` | ✅ | `primary` / `contrast` 两项；见下 |
+| `results` | ✅ | 恰好 2 项，顺序对应坐标；每项含逐项 `records` 与 `summary` |
+| `differences` | ✅ | 至少 1 项；按 `record_key` 对齐主/对照记录 |
+| `pending` | ✅ | 待核对/缺证项 |
+| `integrity` | ✅ | `scope="artifact_bytes_only"`、`asserts_correctness=false`、`artifact_sha256` |
+| `recompute` | ✅ | `scope="independent_rerun"`；R2.0 的 decision 只允许 `status="not_run"` |
+| `stale` | ✅ | `is_stale` + `based_on_matter_sha256` |
+| `disclaimer` | ✅ | 非法律意见/非官方结论声明 |
+| `storage` | ✅ | `.staging` + `.decision.json` |
+| `content_sha256` | ✅ | 见 §1.3 |
+
+适用性对象：
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `adopted` | ✅ | 主坐标 `true`；对照坐标 `false` |
+| `selection_reason` | ✅ | 为何选/为何对照 |
+| `not_adopted_reason` | 条件 | `adopted=false` 时必填；缺该理由必须被拒绝 |
+
+逐项记录（`results[].records[]`）：
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `record_key` | ✅ | `safeId`；主/对照按此对齐 |
+| `organ_record_id` | ✅ | 器官账本原始记录 ID（可含冒号/中文，只作溯源） |
+| `verdict` | ✅ | `pass` / `fail` / `not_applicable` / `blocked` |
+| `message` | ✅ | 人读结论 |
+| `amount` | 条件 | 有金额时两位小数字符串 |
+| `basis_ref.clause_id` | ✅ | 条款/条目 ID |
+| `basis_ref.path` | ✅ | 条款路径 |
+| `basis_ref.version` | ✅ | 条款版本日期 |
+| `basis_ref.status` | ✅ | `verified` / `pending`；`pending` 时 `verdict` 只能是 `blocked` / `not_applicable`（schema 强制） |
+| `calculation.formula` | ✅ | 可读公式 |
+| `calculation.substitution` | ✅ | 代入过程 |
+| `calculation.intermediate` | 可选 | 中间量列表 |
+| `calculation.result` | ✅ | 结果 |
+| `calculation.rounding` | ✅ | `ROUND_HALF_UP` / `none` |
+| `evidence` | 可选 | 器官证据对象 |
+
+差异对象：
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `difference_id` | ✅ | `safeId` |
+| `record_key` | ✅ | 必须能在两个坐标的记录中找到 |
+| `classification` | ✅ | `rule_parameter_changed` / `policy_applicability_changed` / `rule_added` / `rule_removed` / `conclusion_changed` / `downstream_amount_changed` / `unchanged` |
+| `primary` / `contrast` | ✅ | 各自 `amount`（可选）+ `verdict` |
+| `delta` | 条件 | `contrast − primary`，两位小数 |
+| `cause.kind` | ✅ | `rule_parameter_changed` / `policy_applicability_changed` / `rule_added` / `rule_removed` / `downstream` / `none` |
+| `cause.explanation` | ✅ | 差异来自哪条规则/参数 |
+| `cause.primary_basis` / `contrast_basis` | ✅ | 两侧条款锚点与版本 |
+
+## 4. `decision-verify`（独立重跑回执）
+
+schema：[`docs/schemas/decision-verify.schema.json`](schemas/decision-verify.schema.json)
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `schema_version` | ✅ | 常量 `"r2.0"` |
+| `verify_id` | ✅ | `safeId` |
+| `matter_id` / `matter_sha256` | ✅ | 对齐来源 matter |
+| `decision_id` / `decision_sha256` | ✅ | 对齐被核 decision |
+| `numbers_source` | ✅ | 常量 `"recomputed_from_matter_facts"` |
+| `trusted_decision_numbers` | ✅ | 常量 `false`；禁止把 decision 数值当输入 |
+| `integrity.scope` | ✅ | 常量 `"artifact_bytes_only"` |
+| `integrity.decision_sha256_matched` | ✅ | decision 内容哈希是否匹配 |
+| `integrity.asserts_correctness` | ✅ | 常量 `false` |
+| `recompute.mode` | ✅ | 常量 `"independent_rerun"` |
+| `recompute.status` | ✅ | `matched` / `mismatched` / `blocked` |
+| `recompute.records_compared` / `records_matched` | ✅ | 比对计数 |
+| `recompute.first_divergence` | 可选 | 第一处分歧：`record_key` + `field` + `expected` + `actual` |
+| `coordinate_results` | ✅ | 恰好 2 项；每项由独立重跑产生：year/region/ruleset/facts_sha256/recomputed_result_amount/recomputed_verdict/exit_code/records_compared/records_matched |
+| `exit_code` | ✅ | `0` / `1` / `2` / `3` |
+| `outcome` | ✅ | `matched` / `mismatched` / `invalid_input` / `contract_violation` |
+| `stale` | ✅ | `is_stale` + `based_on_decision_sha256` |
+| `storage` | ✅ | `.staging` + `.verify.json` |
+| `content_sha256` | ✅ | 见 §1.3 |
+
+`outcome` 与 `exit_code` 由 schema 的 `oneOf` 强制一一对应：
+
+| outcome | exit_code |
+|---|---:|
+| `matched` | `0` |
+| `mismatched` | `1` |
+| `invalid_input` | `2` |
+| `contract_violation` | `3` |
+
+**verify 不得信任 decision 的数值**：`numbers_source` 必须指向事实卡重跑；
+`trusted_decision_numbers` 恒 `false`；`coordinate_results[].recomputed_result_amount`
+由独立重跑产生后，才允许与 decision 比对。比对一致只说明“重跑一致”，
+不说明规则本身正确，也不说明事实真实。
+
+## 5. 聚合工作流退出码
+
+| 码 | 含义 | 触发（R2 口径） |
+|---|---|---|
+| `0` | 完成且无必需阻断 | 必需结论全 `pass`；无 open blocking pending；主/对照记录对齐；verify `matched` |
+| `1` | 交付不通过 | 必需结论 `fail`；open blocking pending；对照不一致/金额差未能解释；verify `mismatched` |
+| `2` | 输入不合法 | 缺事项日期/地区；缺主坐标；主/对照坐标相同；未知坐标；事实值非法（金额/日期/比例） |
+| `3` | 契约违约 | schema 违约；哈希/ID/文件名/staging 违约；unverified 出确定结论；`accepted`/`final`；`integrity.scope=correctness`；verify 信任 decision 数值；`exit_code` 越界 |
+
+该聚合口径不改变既有单器官 `check` 的退出码；各器官文档中的 0/1/2/3 语义保持不变。
+
+## 6. 失败暂存与恢复
+
+1. **先写暂存区**：所有对象先写 `.staging/<matter_id>.<kind>.json`，再做 schema、
+   语义、哈希与（verify 的）独立重跑校验。
+2. **通过才发布**：校验全部通过后，原子改名为 `<matter_id>.<kind>.json`；
+   未通过不得发布，不得把 `draft/staged` 伪装成 `accepted/final`。
+3. **失败不覆盖旧输出**：失败运行只影响本次 `.staging/` 文件；不得复用上一次的
+   decision/verify 充当本次结果。旧最终文件若存在，只能通过哈希/stale 判断为过期，
+   不得静默当作当前结论。
+4. **恢复**：修正输入事实或坐标后整批重跑；重跑生成新的 `content_sha256`；
+   旧输出保留但标记 stale，或按产品策略清理，不得复用。
+5. **重试/异常路径**：暂存写入失败、发布改名失败、校验中断都必须显式失败；
+   不得留下可被误读为完成的最终文件。
+
+## 7. 完整性 vs 复算
+
+| 维度 | `integrity` | `recompute` |
+|---|---|---|
+| 回答 | 文件字节是否被改 | 从事实卡重算是否得到同一结论 |
+| 依据 | `artifact_sha256` / `decision_sha256` | 独立执行器官 + 逐项比对 |
+| 失败含义 | 工件被篡改/版本不符 | 数值或结论不一致 |
+| 能否互相替代 | **否** | **否** |
+| 禁止 | `scope=correctness`、`asserts_correctness=true` | 抄 decision 数值、`trusted_decision_numbers=true` |
+
+## 8. R2.0 负向契约门（12 项）
+
+R2.0 以 12 个负例锁定契约；逐项变异、拒绝层与实际错误见
+[`docs/r2-case-gate.md`](r2-case-gate.md) §7。摘要：
+
+1. 缺事项日期；2. 缺主坐标；3. 主/对照坐标相同；4. 未知坐标；
+5. 主/对照事实不一致；6. unverified 却出确定结论；7. 缺未采用理由；
+8. decision 状态 `accepted`/`final`；9. `integrity.scope` 冒充 correctness；
+10. verify `trusted_decision_numbers=true`；11. verify `exit_code=5`；
+12. 保留名 `matter_id=CON`。
+
+12/12 必须被拒绝；任一未拒绝即契约门失败，不得进入 R2.1。
+
+## 9. 合成示例与真实事项
+
+| `provenance` | 要求 |
+|---|---|
+| `purpose="contract-example"` | 必须 `synthetic=true`；必须 `not_legal_advice=true`；必须 `not_real_case=true`；不得含真实机构/个人信息 |
+| `purpose="real-matter"` | `synthetic=false`；事实来源必须可定位；不得把真实敏感案件提交到仓内 |
+
+仓内只提交 `samples/r2-contract/matter.example.json`（合成契约示例）；
+decision/verify 正例在 R2.0 验证脚本的临时目录中生成，不随仓提交，避免被误读为已发布判定书。
+
+## 10. 未实现与进入 R2.1 的条件
+
+R2.0 完成不代表产品可用。进入 R2.1 必须同时满足：
+
+- 本契约与三份 schema 通过审计；
+- 至少一组 **已核对规则包** 的真实规则差样本成立（本阶段：income-tax 2022/2023，差 2400.00）；
+- 12/12 负例拒绝、3/3 文件名断言、3/3 schema/正例通过；
+- 全量测试与推送 sha 的 CI 全绿；
+- 审计独立复核通过。
+
+R2.1 才实现 `matter init/decide` 与 `decision assemble/verify`；
+在此之前不得在 README、文档或对外材料中宣称这些命令可用。

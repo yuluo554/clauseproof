@@ -1,0 +1,362 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://clauseproof.local/schemas/decision-verify.schema.json",
+  "title": "clauseproof R2.0 decision-verify（独立重跑回执契约）",
+  "description": "R2.0 契约对象：从 matter 原始事实卡独立重跑，不信任 decision 的数值；完整性（字节）与复算（数值）分开报告。运行时 decision verify 命令尚未实现。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "verify_id",
+    "matter_id",
+    "matter_sha256",
+    "decision_id",
+    "decision_sha256",
+    "numbers_source",
+    "trusted_decision_numbers",
+    "integrity",
+    "recompute",
+    "coordinate_results",
+    "exit_code",
+    "outcome",
+    "stale",
+    "storage",
+    "content_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "r2.0"
+    },
+    "verify_id": {
+      "$ref": "#/definitions/safeId"
+    },
+    "matter_id": {
+      "$ref": "#/definitions/safeId"
+    },
+    "matter_sha256": {
+      "$ref": "#/definitions/sha256"
+    },
+    "decision_id": {
+      "$ref": "#/definitions/safeId"
+    },
+    "decision_sha256": {
+      "$ref": "#/definitions/sha256"
+    },
+    "numbers_source": {
+      "const": "recomputed_from_matter_facts",
+      "description": "verify 的数值必须来自 matter 事实卡的独立重跑，不得抄 decision。"
+    },
+    "trusted_decision_numbers": {
+      "const": false,
+      "description": "显式禁止把 decision 的数值当输入；恒为 false。"
+    },
+    "integrity": {
+      "$ref": "#/definitions/integrity"
+    },
+    "recompute": {
+      "$ref": "#/definitions/recompute"
+    },
+    "coordinate_results": {
+      "type": "array",
+      "description": "有序坐标结果：[0] 主坐标，[1] 对照坐标；每项由独立重跑产生。",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/definitions/coordinateResult"
+      }
+    },
+    "exit_code": {
+      "enum": [0, 1, 2, 3],
+      "description": "聚合工作流退出码：0 完成无阻断；1 交付不通过；2 输入不合法；3 契约违约。"
+    },
+    "outcome": {
+      "enum": ["matched", "mismatched", "invalid_input", "contract_violation"]
+    },
+    "stale": {
+      "$ref": "#/definitions/stale"
+    },
+    "storage": {
+      "$ref": "#/definitions/storage"
+    },
+    "content_sha256": {
+      "$ref": "#/definitions/sha256"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "outcome": {
+              "const": "matched"
+            },
+            "exit_code": {
+              "const": 0
+            }
+          },
+          "required": ["outcome", "exit_code"]
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "mismatched"
+            },
+            "exit_code": {
+              "const": 1
+            }
+          },
+          "required": ["outcome", "exit_code"]
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "invalid_input"
+            },
+            "exit_code": {
+              "const": 2
+            }
+          },
+          "required": ["outcome", "exit_code"]
+        },
+        {
+          "properties": {
+            "outcome": {
+              "const": "contract_violation"
+            },
+            "exit_code": {
+              "const": 3
+            }
+          },
+          "required": ["outcome", "exit_code"]
+        }
+      ]
+    }
+  ],
+  "definitions": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "safeId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$",
+      "not": {
+        "pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(\\..*)?$"
+      },
+      "description": "拒绝 Windows 保留名 CON/PRN/AUX/NUL/COM1-9/LPT1-9 的任意大小写及保留名+扩展名形态；不含冒号、斜杠、反斜杠。"
+    },
+    "dateString": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "rulesetIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pack_id", "pack_version", "pack_file", "pack_sha256"],
+      "properties": {
+        "pack_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "pack_version": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "pack_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.json$"
+        },
+        "pack_sha256": {
+          "$ref": "#/definitions/sha256"
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "decision_sha256_matched", "asserts_correctness"],
+      "properties": {
+        "scope": {
+          "const": "artifact_bytes_only"
+        },
+        "decision_sha256_matched": {
+          "type": "boolean"
+        },
+        "asserts_correctness": {
+          "const": false
+        }
+      }
+    },
+    "recompute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "status", "records_compared", "records_matched"],
+      "properties": {
+        "mode": {
+          "const": "independent_rerun"
+        },
+        "status": {
+          "enum": ["matched", "mismatched", "blocked"]
+        },
+        "records_compared": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "records_matched": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "first_divergence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["record_key", "field", "expected", "actual"],
+          "properties": {
+            "record_key": {
+              "$ref": "#/definitions/safeId"
+            },
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expected": {
+              "type": "string"
+            },
+            "actual": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "coordinateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "coordinate_index",
+        "coordinate_role",
+        "year",
+        "region",
+        "ruleset",
+        "facts_sha256",
+        "recomputed_result_amount",
+        "recomputed_verdict",
+        "exit_code",
+        "records_compared",
+        "records_matched"
+      ],
+      "properties": {
+        "coordinate_index": {
+          "enum": [0, 1]
+        },
+        "coordinate_role": {
+          "enum": ["primary", "contrast"]
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 2019,
+          "maximum": 2100
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^(CN|[0-9]{6})$"
+        },
+        "ruleset": {
+          "$ref": "#/definitions/rulesetIdentity"
+        },
+        "facts_sha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "recomputed_result_amount": {
+          "type": "string",
+          "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+        },
+        "recomputed_verdict": {
+          "enum": ["pass", "fail", "not_applicable", "blocked"]
+        },
+        "exit_code": {
+          "enum": [0, 1, 2, 3]
+        },
+        "records_compared": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "records_matched": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "coordinate_index": {
+                "const": 0
+              }
+            },
+            "required": ["coordinate_index"]
+          },
+          "then": {
+            "properties": {
+              "coordinate_role": {
+                "const": "primary"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "coordinate_index": {
+                "const": 1
+              }
+            },
+            "required": ["coordinate_index"]
+          },
+          "then": {
+            "properties": {
+              "coordinate_role": {
+                "const": "contrast"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "stale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["is_stale", "based_on_decision_sha256"],
+      "properties": {
+        "is_stale": {
+          "type": "boolean"
+        },
+        "based_on_decision_sha256": {
+          "$ref": "#/definitions/sha256"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["staging_dir", "file_name"],
+      "properties": {
+        "staging_dir": {
+          "const": ".staging"
+        },
+        "file_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.verify\\.json$"
+        }
+      }
+    }
+  }
+}

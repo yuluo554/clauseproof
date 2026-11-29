@@ -1,0 +1,429 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://clauseproof.local/schemas/matter.schema.json",
+  "title": "clauseproof R2.0 matter（事项事实卡）",
+  "description": "R2.0 契约对象：一个事项的事实、事项日期/地区、主/对照规则坐标与待核对项。本 schema 只定义契约，不表示 matter 运行时命令已实现。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "matter_id",
+    "status",
+    "event",
+    "questions",
+    "facts",
+    "coordinates",
+    "pending",
+    "stale",
+    "storage",
+    "content_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "r2.0"
+    },
+    "matter_id": {
+      "$ref": "#/definitions/safeId"
+    },
+    "status": {
+      "enum": ["draft", "staged", "locked"]
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_date", "region"],
+      "properties": {
+        "event_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^(CN|[0-9]{6})$",
+          "description": "CN = 全国口径；六位数字 = 行政区划代码。"
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question_id", "text"],
+        "properties": {
+          "question_id": {
+            "$ref": "#/definitions/safeId"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/fact"
+      }
+    },
+    "coordinates": {
+      "type": "array",
+      "description": "有序坐标对：[0] 主坐标，[1] 对照坐标。两项完全相同（同一 year/region/ruleset 对象）必须被拒绝；坐标只改变规则，不改变事实。",
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/coordinate"
+      }
+    },
+    "pending": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/pending"
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["synthetic", "purpose"],
+      "properties": {
+        "synthetic": {
+          "type": "boolean"
+        },
+        "purpose": {
+          "enum": ["contract-example", "real-matter"]
+        },
+        "not_legal_advice": {
+          "type": "boolean"
+        },
+        "not_real_case": {
+          "type": "boolean"
+        }
+      }
+    },
+    "stale": {
+      "$ref": "#/definitions/stale"
+    },
+    "storage": {
+      "$ref": "#/definitions/storage"
+    },
+    "content_sha256": {
+      "$ref": "#/definitions/sha256"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "provenance": {
+            "properties": {
+              "purpose": {
+                "const": "contract-example"
+              }
+            },
+            "required": ["purpose"]
+          }
+        },
+        "required": ["provenance"]
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": ["synthetic", "not_legal_advice", "not_real_case"],
+            "properties": {
+              "synthetic": {
+                "const": true
+              },
+              "not_legal_advice": {
+                "const": true
+              },
+              "not_real_case": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "safeId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$",
+      "not": {
+        "pattern": "^([Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9])(\\..*)?$"
+      },
+      "description": "可安全落盘/组装路径的稳定 ID。拒绝 Windows 保留名 CON/PRN/AUX/NUL/COM1-9/LPT1-9 的任意大小写及保留名+扩展名形态；不含冒号、斜杠、反斜杠。"
+    },
+    "dateString": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "rulesetIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pack_id", "pack_version", "pack_file", "pack_sha256"],
+      "properties": {
+        "pack_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "pack_version": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "pack_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.json$"
+        },
+        "pack_sha256": {
+          "$ref": "#/definitions/sha256"
+        }
+      }
+    },
+    "coordinate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["year", "region", "ruleset"],
+      "properties": {
+        "year": {
+          "type": "integer",
+          "minimum": 2019,
+          "maximum": 2100
+        },
+        "region": {
+          "type": "string",
+          "pattern": "^(CN|[0-9]{6})$"
+        },
+        "ruleset": {
+          "$ref": "#/definitions/rulesetIdentity"
+        }
+      }
+    },
+    "factSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_type", "ref_id", "locator", "retrieved_at"],
+      "properties": {
+        "source_type": {
+          "enum": ["user_provided", "official_document", "system_record"]
+        },
+        "ref_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "locator": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^:\\\\]+$",
+          "description": "事实在来源中的定位；不得含冒号或反斜杠，避免被误用为 Windows 路径。"
+        },
+        "retrieved_at": {
+          "$ref": "#/definitions/dateString"
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fact_id", "kind", "value", "source"],
+      "properties": {
+        "fact_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "kind": {
+          "enum": ["amount", "count", "ratio", "date", "boolean", "text"]
+        },
+        "value": {
+          "type": ["string", "number", "boolean"]
+        },
+        "unit": {
+          "enum": ["CNY", "months", "persons", "ratio", "days", "none"]
+        },
+        "source": {
+          "$ref": "#/definitions/factSource"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "amount"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["unit"],
+            "properties": {
+              "unit": {
+                "const": "CNY"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "count"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["unit"],
+            "properties": {
+              "unit": {
+                "enum": ["months", "persons"]
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ratio"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["unit"],
+            "properties": {
+              "unit": {
+                "const": "ratio"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^(0(\\.[0-9]+)?|1(\\.0+)?)$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "date"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/definitions/dateString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "boolean"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "text"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "pending": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pending_id", "description", "blocking", "status"],
+      "properties": {
+        "pending_id": {
+          "$ref": "#/definitions/safeId"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": ["open", "closed"]
+        }
+      }
+    },
+    "stale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["is_stale"],
+      "properties": {
+        "is_stale": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "against_sha256": {
+          "$ref": "#/definitions/sha256"
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["staging_dir", "file_name"],
+      "properties": {
+        "staging_dir": {
+          "const": ".staging"
+        },
+        "file_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.matter\\.json$"
+        }
+      }
+    }
+  }
+}

@@ -4,6 +4,13 @@
 
 **状态**：✅ **v0.1.2 已发布**（[Release](https://github.com/yuluo554/10-16-2-medical-ad-review-skill/releases/tag/v0.1.2) · **修**脱敏审计「仓库主人名被误判成姊妹目录名」的误报（工作区里放着 profile 仓时本机必红、CI 与中立解压树不红）· 脱敏审计 + 干净环境验证 + CI 三矩阵全绿后发布）
 
+> **R2.0 产品层契约（2026-11-29）**
+> - 产品方向：**同一份事实，按事项发生时点与地区选对规则，并说明“误用另一版会差在哪”**。
+> - **当前只实现记录级 `clauseproof list` / `clauseproof check`**；`matter init`、`matter decide`、`decision assemble`、`decision verify` **尚未实现**。R2.0 只交付三份 schema、契约文档与一组已核对规则差样本，不把设计写成完成。
+> - 产品层入口：[`docs/clauseproof.md`](docs/clauseproof.md)；契约：[`docs/r2-clauseproof-contract.md`](docs/r2-clauseproof-contract.md)；样本门：[`docs/r2-case-gate.md`](docs/r2-case-gate.md)；器官边界：[`docs/r2-organ-boundaries.md`](docs/r2-organ-boundaries.md)。
+> - R2.0 实测：`income-tax` 同一事实在 2022/2023 两个已核对坐标上年税额分别为 11880.00 / 9480.00，差 **2400.00** 元；详见样本门。
+> - R2.0 不发布 `accepted` / `final` 判定书；仓内样例为合成契约示例，不是法律意见、不是真实案件。
+
 > **身份（2026-11-25 起，轨AD D）**
 > - 仓库名 / 产品名 / 主 CLI：**`clauseproof`**
 > - **发行包名：`clauseproof`**（原 `medreview`；PyPI 旧名实测 404、未发布，改名无迁移包袱；GitHub Release 是 v0.1.2 源码 zip）
@@ -295,7 +302,8 @@ clauseproof check safety-fee \
 [`docs/policy-review.md`](docs/policy-review.md) 与
 [`docs/safety-fee.md`](docs/safety-fee.md)）。
 判定账本口径（`pass` / `fail` / `not_applicable` + 条款锚点 `clause_id`+`path`+`version`）与
-退出码 0/1/2/3 见同页 §3。
+单器官退出码 0/1/2/3 见各器官文档；R2 产品层口径与聚合退出码见
+[`docs/clauseproof.md`](docs/clauseproof.md)。
 
 ## 分级口径
 
