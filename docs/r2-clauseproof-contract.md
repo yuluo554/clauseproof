@@ -258,6 +258,13 @@ schema：[`docs/schemas/decision-verify.schema.json`](schemas/decision-verify.sc
 
 该聚合口径不改变既有单器官 `check` 的退出码；各器官文档中的 0/1/2/3 语义保持不变。
 
+> **pending 的两种形态（必须区分）**
+> - **合法存在的 open blocking pending**：事项尚未闭合、产物没有写确定结论 →
+>   交付不通过，聚合码 **1**；
+> - **已产出的非法产物**：`basis_ref.status=pending` 与确定 `verdict=pass/fail`
+>   同时出现 → 违约产物，聚合码 **3**（schema `if/then` 拒绝发布）。
+> 负例 6 属后者，因此是 3，不是 1。
+
 ## 6. 失败暂存与恢复
 
 1. **先写暂存区**：所有对象先写 `.staging/<matter_id>.<kind>.json`，再做 schema、

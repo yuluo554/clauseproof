@@ -226,7 +226,7 @@ decision 含 2 个坐标结果、每个 16 条记录（共 32 条）、16 条差
 | 3 | 主对照坐标相同 | `coordinates=[2022, 2022 副本]` | schema `uniqueItems` | 2 | `[...] has non-unique elements` |
 | 4 | 未知坐标 | 对照 `year=2027` / `ruleset-2027.json` | 语义（注册表） | 2 | `semantic: unknown coordinate year 2027` |
 | 5 | 主对照事实不一致 | `results[1].facts_sha256=0*64` | 语义（事实哈希对齐） | 1 | `semantic: primary/contrast facts hash inconsistent` |
-| 6 | unverified 却出确定结论 | 记录 `basis_ref.status=pending` 但 `verdict=pass` | schema `if/then` | 1 | `'pass' is not one of ['blocked','not_applicable']` |
+| 6 | unverified 却出确定结论 | 记录 `basis_ref.status=pending` 但 `verdict=pass` | schema `if/then` | 3 | `'pass' is not one of ['blocked','not_applicable']` |
 | 7 | 缺未采用理由 | 删除 `applicability.contrast.not_adopted_reason` | schema `required` | 3 | `'not_adopted_reason' is a required property` |
 | 8 | decision 状态 accepted/final | `decision.status=accepted`（另测 `final`） | schema `enum` | 3 | `'accepted' is not one of ['draft','staged','blocked','incomplete','rejected']`；`final` 同 |
 | 9 | integrity.scope 冒充 correctness | `decision.integrity.scope=correctness` | schema `const` | 3 | `'artifact_bytes_only' was expected` |
@@ -234,8 +234,11 @@ decision 含 2 个坐标结果、每个 16 条记录（共 32 条）、16 条差
 | 11 | verify.exit_code=5 | `verify.exit_code=5` | schema `enum` + `oneOf` | 3 | `is not valid under any of the given schemas` |
 | 12 | 保留名 matter_id=CON | `matter_id=CON`、`storage.file_name=CON.matter.json` | schema `safeId.not` | 3 | `'CON' should not be valid under {'pattern': ...}` |
 
-实测汇总：**NEGATIVE RESULT 12/12 REJECTED**。另单独验证 `decision.status=final`
-同样被 enum 拒绝（不另计为第 13 个负例）。
+实测汇总：**NEGATIVE RESULT 12/12 REJECTED**。其中负例 6 的实测必须为
+`NEGATIVE unverified-definite-conclusion REJECTED rc=3`：合法存在但尚未闭合的
+open blocking pending 属于交付不通过（1）；一旦产物把 `basis_ref.status=pending`
+与确定 `verdict=pass/fail` 写在一起，它已经是违约产物（3，schema `if/then` 拒绝）。
+另单独验证 `decision.status=final` 同样被 enum 拒绝（不另计为第 13 个负例）。
 
 ### 7.3 文件名与路径断言（3/3）
 
