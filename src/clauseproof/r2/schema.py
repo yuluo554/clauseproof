@@ -5,7 +5,7 @@
 
     type / const / enum / pattern / minLength / maxLength / minimum / maximum
     required / properties / additionalProperties / items / minItems / maxItems
-    uniqueItems / allOf / if / then / not / $ref / format(date)
+    uniqueItems / allOf / oneOf / if / then / not / $ref / format(date)
 
 schema 文件位于仓内 ``docs/schemas/``；安装态若未携带该目录，调用方仍应以
 ``r2.matter`` / ``r2.decision`` 的语义校验兜底（本模块返回空错误列表，不静默
@@ -129,6 +129,14 @@ def validate(obj: Any, schema: Any, root: Optional[dict] = None,
 
     for sub_schema in schema.get("allOf", ()):
         errors.extend(validate(obj, sub_schema, root, path))
+
+    if isinstance(schema.get("oneOf"), list):
+        matched = 0
+        for option in schema["oneOf"]:
+            if not validate(obj, option, root, path):
+                matched += 1
+        if matched != 1:
+            errors.append("%s: oneOf 命中 %d 项（应恰好 1 项）" % (path, matched))
 
     if isinstance(schema.get("if"), dict):
         if not validate(obj, schema["if"], root, path):

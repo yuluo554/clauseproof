@@ -7,8 +7,11 @@
     clauseproof matter init --request <file> --out <dir> [--json]
     clauseproof matter decide --matter <file> --basis <file> --out <dir> [--json]
     clauseproof decision assemble --matter <file> --basis <file> --out <dir> [--json]
+    clauseproof decision verify --matter <file> --out <dir> --basis <file>
+                                [--decision <file>] [--json]
 
-R2.1a 的三个新命令只写 ``<out>/.staging/``；``decision verify`` 尚未实现。
+R2.1a 的 matter/assemble 只写 ``<out>/.staging/``；R2.1b 的 ``decision verify``
+在独立重跑全部通过后发布最终三件套，失败只写 staging verify。
 退出码见 :mod:`clauseproof.core.ledger` 与 ``docs/r2-clauseproof-contract.md`` §5：
 0 完成 / 1 交付不通过 / 2 输入不合法 / 3 契约违约。
 """
@@ -39,6 +42,11 @@ from clauseproof.r2.decision import (
 from clauseproof.r2.matter import (
     init_matter as r2_init_matter,
     load_matter as r2_load_matter,
+)
+from clauseproof.r2.verify import (
+    default_decision_path as r2_default_decision_path,
+    read_decision as r2_read_decision,
+    verify_and_publish as r2_verify_and_publish,
 )
 
 PRODUCT = "clauseproof"
@@ -79,15 +87,24 @@ def build_parser() -> argparse.ArgumentParser:
     matter_decide.add_argument("--json", action="store_true", help="机器可读输出")
 
     decision_parser = subparsers.add_parser(
-        "decision", help="R2 判定书：assemble（组装并写 staging）")
+        "decision", help="R2 判定书：assemble（组装并写 staging）/ verify（独立重跑并发布）")
     decision_actions = decision_parser.add_subparsers(
-        dest="decision_command", metavar="{assemble}")
+        dest="decision_command", metavar="{assemble,verify}")
     decision_assemble = decision_actions.add_parser(
         "assemble", help="从 matter 与器官实跑结果组装 contract decision")
     decision_assemble.add_argument("--matter", required=True, help="matter JSON 路径")
     decision_assemble.add_argument("--basis", help="条文库 JSON 路径（必填）")
     decision_assemble.add_argument("--out", required=True, help="输出根目录（写入 .staging/）")
     decision_assemble.add_argument("--json", action="store_true", help="机器可读输出")
+
+    decision_verify = decision_actions.add_parser(
+        "verify", help="从事实卡独立重跑、逐项比对；matched 才发布最终三件套")
+    decision_verify.add_argument("--matter", required=True, help="matter JSON 路径")
+    decision_verify.add_argument("--out", required=True, help="输出根目录（staging + 最终发布）")
+    decision_verify.add_argument("--basis", help="条文库 JSON 路径（必填；按 pack.evaluate 调用）")
+    decision_verify.add_argument(
+        "--decision", help="被核 decision 路径（缺省 .staging/<matter_id>.decision.json）")
+    decision_verify.add_argument("--json", action="store_true", help="机器可读输出")
     return parser
 
 
@@ -112,8 +129,10 @@ def main(argv=None) -> int:
             return _cmd_matter_decide(args)
         if args.command == "decision":
             if args.decision_command is None:
-                print("decision 需要子命令：assemble", file=sys.stderr)
+                print("decision 需要子命令：assemble 或 verify", file=sys.stderr)
                 return EXIT_INPUT
+            if args.decision_command == "verify":
+                return _cmd_decision_verify(args)
             return _cmd_decision_assemble(args)
     except R2ContractError as exc:
         print("契约违约：%s" % exc, file=sys.stderr)
@@ -252,6 +271,60 @@ def _cmd_decision_assemble(args) -> int:
         print("content_sha256=%s" % decision["content_sha256"])
         print("仅写 staging，未发布最终 decision")
     return exit_code
+
+
+def _cmd_decision_verify(args) -> int:
+    matter = r2_load_matter(args.matter)
+    basis = r2_load_basis(args.basis)
+    decision_path = args.decision or r2_default_decision_path(
+        args.out, matter["matter_id"])
+    decision, decision_bytes = r2_read_decision(decision_path)
+    result = r2_verify_and_publish(
+        matter, basis, decision, decision_bytes, args.out)
+    verify = result.verify
+    payload = {
+        "schema_version": "r2.0",
+        "command": "decision verify",
+        "verify_id": verify["verify_id"],
+        "matter_id": verify["matter_id"],
+        "decision_id": verify["decision_id"],
+        "decision_sha256": verify["decision_sha256"],
+        "integrity_decision_sha256_matched":
+            verify["integrity"]["decision_sha256_matched"],
+        "recompute_status": verify["recompute"]["status"],
+        "records_compared": verify["recompute"]["records_compared"],
+        "records_matched": verify["recompute"]["records_matched"],
+        "coordinate_amounts": [
+            item["recomputed_result_amount"]
+            for item in verify["coordinate_results"]],
+        "outcome": verify["outcome"],
+        "stale": verify["stale"]["is_stale"],
+        "storage": verify["storage"],
+        "file": verify["storage"]["file_name"],
+        "published": result.published,
+        "published_files": result.published_files,
+        "message": result.message,
+        "exit_code": result.exit_code,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print("decision verify :: %s :: .staging/%s"
+              % (verify["verify_id"], verify["storage"]["file_name"]))
+        print("outcome=%s recompute=%s records=%d/%d integrity=%s stale=%s"
+              % (verify["outcome"], verify["recompute"]["status"],
+                 verify["recompute"]["records_matched"],
+                 verify["recompute"]["records_compared"],
+                 verify["integrity"]["decision_sha256_matched"],
+                 verify["stale"]["is_stale"]))
+        print("坐标金额：%s" % " / ".join(payload["coordinate_amounts"]))
+        print("说明：%s" % result.message)
+        if result.published:
+            print("已发布最终三件套：%s"
+                  % ", ".join(result.published_files))
+        else:
+            print("未发布（只写 staging verify）")
+    return result.exit_code
 
 
 def _load_subject(source: str) -> dict:

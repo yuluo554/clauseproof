@@ -1,12 +1,12 @@
-# clauseproof · 产品层入口（R2.1a）
+# clauseproof · 产品层入口（R2.1b）
 
 > **状态：R2.1a 已实现 `matter init` / `matter decide` / `decision assemble`；
-> `decision verify` 尚未实现。**
-> 三个新命令只写 `<out>/.staging/`，不发布最终 matter/decision；最终发布留给
-> R2.1b 的 `decision verify` 门。
+> R2.1b 已实现 `decision verify` 与最终发布门。**
+> 前三命令只写 `<out>/.staging/`；`decision verify` 先写 staging verify，
+> 独立重跑全部 matched 才发布最终三件套，失败不发布、不覆盖旧最终文件。
 >
-> R2.1a 的运行时边界：只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；
-> 不做第二域/地区，不实现 `decision verify`，不发布 `accepted` / `final` 判定书。
+> 运行时边界：只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；
+> 不做第二域/地区，不使用 `accepted`/`final` 状态，不发布法律意见。
 > 所有样例均为合成契约示例，不构成法律或税务意见，不替代官方审查/申报。
 
 ## 1. 产品定位
@@ -31,14 +31,14 @@
 | `matter init` | ✅ R2.1a | 保留 | 校验草稿 → `.staging/<matter_id>.matter.json`，计算 `content_sha256`/`storage` |
 | `matter decide` | ✅ R2.1a | 保留 | 事实完整性门 → 主/对照各跑一次 `income-tax`；只输出摘要，不写文件 |
 | `decision assemble` | ✅ R2.1a | 保留 | 从 matter + 器官实跑结果组装 contract decision → staging |
-| `decision verify` | ❌ 未实现 | R2.1b | 从事实卡独立重跑并比对；R2.1a 不发布最终文件 |
+| `decision verify` | ✅ R2.1b | 保留 | 从事实卡独立重跑并逐项比对；matched 才原子发布最终三件套 |
 | R2.0 契约 | ✅ 本阶段交付 | — | 三份 schema + 四份文档 + 一个真实规则差样本门 |
 
 现有 `Report` 仍是单器官账本（`product/organ/organ_version/subject/records/summary`）；
-R2.1a 在 `clauseproof.r2` 增加 matter/decision 装配层，把事实卡适配到器官 subject，
-但不把 `Report` 冒充判定书。R2 的核心对象是**一个事项**，不是某次器官调用。
+R2.1a/R2.1b 在 `clauseproof.r2` 增加 matter/decision/verify 装配层，把事实卡适配到
+器官 subject，但不把 `Report` 冒充判定书。R2 的核心对象是**一个事项**，不是某次器官调用。
 
-### 2.1 R2.1a 主链路（只写 staging）
+### 2.1 R2.1 主链路（4 命令；verify 匹配才发布）
 
 ```bash
 # 1) 草稿 → staging matter（不发布最终文件）
@@ -57,6 +57,12 @@ clauseproof decision assemble \
   --matter .r2-out/.staging/M-2022-IT-001.matter.json \
   --basis src/clauseproof/packs/income-tax/data/clauses.json \
   --out .r2-out --json
+
+# 4) 从事实卡独立重跑并逐项比对；matched 才发布最终三件套
+clauseproof decision verify \
+  --matter .r2-out/.staging/M-2022-IT-001.matter.json \
+  --basis src/clauseproof/packs/income-tax/data/clauses.json \
+  --out .r2-out --json
 ```
 
 样例（`samples/r2-contract/matter.example.json`）的实测输出：
@@ -66,8 +72,9 @@ clauseproof decision assemble \
 | `matter init` | `content_sha256=89ad702f…2aa76`；只写 `.staging/M-2022-IT-001.matter.json` | 0 |
 | `matter decide` | 主 2022：16 条 pass；对照 2023：16 条 pass | 0 |
 | `decision assemble` | `status=staged`；2×16 records；16 differences（2 条规则参数差 + 14 条下游金额差）；应纳税额 11880.00 / 9480.00，差 −2400.00 | 0 |
+| `decision verify` | `outcome=matched`；`recompute` 32/32；坐标 11880.00 / 9480.00；发布最终三件套 | 0 |
 
-**当前实现边界（R2.1a）**
+**当前实现边界（R2.1b）**
 
 - 只支持 `income-tax` 一个器官、`region=CN`、年度 2019–2026；坐标年度不在注册表 → 2。
 - 事实卡必须含六条具名事实（`FACT-MONTHLY-GROSS`、`FACT-MONTH-COUNT`、
@@ -75,11 +82,18 @@ clauseproof decision assemble \
   `FACT-ELDERLY-ONLY-CHILD`）；缺一条 → 2，不默认最新年度。
 - 主坐标 `year/region` 必须与事项时点一致；两坐标相同、坐标非 2 项、未知年度 → 2。
 - `blocking=true & status=open` 的 pending 存在 → `blocked`、聚合码 1；
-  所有记录记 `blocked`、不写金额，不给出确定结论。
+  所有记录记 `blocked`、不写金额，不给出确定结论。`decision verify` 对合法阻断产物
+  记 `recompute=blocked`、聚合码 1，不发布。
 - schema/哈希/safeId/staging/ruleset 身份违约 → 3；`accepted`/`final` 与
-  `pending` 出确定结论由组装后契约自检拒绝（3）。
-- 三命令只写 `.staging/`；最终 `<matter_id>.matter.json` / `<matter_id>.decision.json`
-  的发布必须等待 `decision verify`（R2.1b），R2.1a 不发布。
+  `pending` 出确定结论由契约自检拒绝（3）。
+- `decision verify` 从 matter 的 `facts` 独立重跑（主/对照各一次器官），
+  decision 的 `amount`/`result`/`differences` 只在重算完成后逐项比较时读取；
+  `numbers_source=recomputed_from_matter_facts`、`trusted_decision_numbers=false`。
+- 先写 `.staging/<matter_id>.verify.json`；只有 `outcome=matched` 才用临时文件 +
+  `os.replace` 原子发布 `<matter_id>.matter.json` / `.decision.json` / `.verify.json`，
+  三件与 staging 逐字节一致；`mismatched` / `blocked` / `contract_violation`
+  只写 staging verify，不发布、不覆盖旧最终文件；失败不删除旧最终文件。
+  发布后 `decision.status` 仍为 `staged`，不会出现 `accepted`/`final`。
 - 不做 Markdown/DOCX、不做第二域/地区、不改既有 `list`/`check` 语义。
 
 ## 3. R2.0 已证明的真实规则差
@@ -102,7 +116,7 @@ clauseproof decision assemble \
   2023 册 `S2023 第三条（2000→3000，独生子女定额）`。
 
 差异来自规则包参数本身，不是改输入事实。完整命令、输出、算术与条款版本见
-[`docs/r2-case-gate.md`](r2-case-gate.md)；R2.1a 的运行时重算结果与上表一致
+[`docs/r2-case-gate.md`](r2-case-gate.md)；R2.1a/R2.1b 的运行时重算结果与上表一致
 （2022 年 11880.00 / 2023 年 9480.00 / 差 −2400.00）。
 
 ## 4. R2 三个契约对象
@@ -144,8 +158,10 @@ R2.0 **不删除任何器官**，也不改既有 `check`。归档退场只在 R2
   字节哈希只能证明文件没被改，不能证明结论对。
 - `recompute.scope` 是 `independent_rerun`：`decision-verify` 必须从 `matter` 事实卡重新执行，
   `numbers_source=recomputed_from_matter_facts`，`trusted_decision_numbers=false`。
-- `decision` 自带的 `recompute.status` 在 R2.0 只允许 `not_run`；
-  `matched/mismatched` 只能由 `decision-verify` 产出。
+- `decision` 自带的 `recompute.status` 只允许 `not_run`；
+  `matched/mismatched/blocked` 只能由 `decision verify` 产出（R2.1b 已实现）。
+- 发布门也按这层分离判定：`integrity.decision_sha256_matched=false`（字节被改）→ 1；
+  字节完好但独立重跑不一致（`recompute=mismatched`）→ 1；两者互不替代。
 
 ## 8. Windows 前置约束
 

@@ -1,25 +1,33 @@
 # clauseproof R2.0 · 对照样本与判定书契约
 
 > **状态：R2.0 契约已锁定；R2.1a 已实现 `matter init` / `matter decide` /
-> `decision assemble`，`decision verify` 仍未实现。**
+> `decision assemble`，R2.1b 已实现 `decision verify` 与最终发布门。**
 > 本文锁定 `matter` / `decision` / `decision-verify` 三个对象的字段、哈希、文件名、
-> 失败暂存与聚合退出码。R2.1a 只增加运行时与测试，不改本节锁定的字段、负例或聚合码。
+> 失败暂存与聚合退出码。R2.1a/R2.1b 只增加运行时与测试，不改本节锁定的字段、负例或聚合码。
 > schema 位于 [`docs/schemas/`](schemas/)，R2.0 的实测证据见 [`docs/r2-case-gate.md`](r2-case-gate.md)；
-> R2.1a 的实现边界与命令示例见 [`docs/clauseproof.md`](clauseproof.md)。
+> R2.1a/R2.1b 的实现边界与命令示例见 [`docs/clauseproof.md`](clauseproof.md)。
 
 ## 0. 适用范围
 
-| 项 | R2.0 / R2.1a 口径 |
+| 项 | R2.0 / R2.1a / R2.1b 口径 |
 |---|---|
 | 产品亮点 | 同一事实按事项时点/地区选择规则坐标，并说明主坐标与对照坐标的结论差 |
 | 契约对象 | `matter`、`decision`、`decision-verify` |
 | schema 版本 | `schema_version = "r2.0"` |
-| 已实现命令 | `list` / `check`（记录级，未改）；R2.1a：`matter init`、`matter decide`、`decision assemble` |
-| 未实现命令 | `decision verify` |
-| 运行时边界 | R2.1a 只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；不做第二域/地区 |
-| 落盘边界 | R2.1a 三命令只写 `.staging/`；最终 matter/decision 的发布留给 R2.1b 的 verify 门 |
-| 判定书状态 | 禁止 `accepted` / `final`；R2.1a 不发布最终判定书 |
+| 已实现命令 | `list` / `check`（记录级，未改）；R2.1a：`matter init`、`matter decide`、`decision assemble`；R2.1b：`decision verify` |
+| 未实现命令 | 无（verify 已实现；R2.2–R2.4 主线未开始） |
+| 运行时边界 | 只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；不做第二域/地区 |
+| 落盘边界 | `matter init` / `matter decide` / `decision assemble` 只写 `.staging/`；`decision verify` 先写 staging verify，matched 才发布最终三件套 |
+| 判定书状态 | 禁止 `accepted` / `final`；发布后 `decision.status` 仍为 `staged` |
 | 样例 | 合成契约示例，`provenance.synthetic=true`，不是法律意见/真实案件 |
+
+**发布语义（R2.1b）**：`decision verify` 先写
+`<out>/.staging/<matter_id>.verify.json`；只有 `integrity` 与独立重跑全部
+`matched` 时，才用临时文件 + `os.replace` 原子发布
+`<matter_id>.matter.json` / `<matter_id>.decision.json` / `<matter_id>.verify.json`
+三件套，三件与 staging 逐字节一致。`mismatched` / `blocked` / `contract_violation`
+只写 staging verify：不发布、不覆盖旧最终文件；失败不删除旧最终文件。
+`accepted` / `final` 仍在禁止之列，发布不会改写 `decision.status`。
 
 ## 1. 通用约定
 
@@ -326,5 +334,7 @@ R2.0 完成不代表产品可用。进入 R2.1 必须同时满足：
 - 全量测试与推送 sha 的 CI 全绿；
 - 审计独立复核通过。
 
-R2.1a 已实现 `matter init/decide` 与 `decision assemble`；`decision verify` 留给 R2.1b。
-在 verify 实现并通过之前，不得在 README、文档或对外材料中宣称判定书已可发布。
+R2.1a 已实现 `matter init/decide` 与 `decision assemble`；R2.1b 已实现
+`decision verify` 与最终发布门：只有独立重跑 matched 才发布最终三件套，
+判定书状态仍为 `staged`。发布能力不等于真实案件可用；仓内样例仍是合成契约示例，
+不构成法律意见，也不替代官方申报或审查。
