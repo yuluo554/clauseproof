@@ -1,0 +1,361 @@
+{
+  "schema_version": "r2.2b-expected/1",
+  "purpose": "R2.2b 第二复核期望表：两域判定书/回执的独立期望值。复核工具只做对账；本表不证明结论正确，也不是法律意见。",
+  "sources": {
+    "labor-entitlement": [
+      "社平工资（月）：src/clauseproof/packs/labor-entitlement/data/ruleset-310000-2026.json -> params.social_avg_wage_monthly.value = 12577.00（备注原文：上限 37731 = 12577 × 3）；ruleset-110000-2026.json -> 12116.00（上限 36348 = 12116 × 3）。",
+      "封顶倍数：src/clauseproof/packs/labor-entitlement/data/constants.json -> constants.severance.cap_multiple_of_social_avg.value = 3（basis LCL-47）。",
+      "年限：FACT-HIRE-DATE 2018-03-01 至 FACT-TERMINATE-DATE 2026-06-30，按 LCL-47 满六个月按一年、余日 ≥15 天计半个月 → 8.5 年。",
+      "口径：FACT-TERMINATION-GROUND=employer_unilateral_no_fault 且 FACT-NOTIFIED-30D=false → N+1（LCL-40）；+1 为代通知金，等于上一个月工资 40000.00。",
+      "金额按公式独立计算：封顶基数 = 社平工资 × 3；经济补偿 = 封顶基数 × 8.5 + 40000.00。不从待核对判定书抄录。",
+      "差异：封顶基数差 = 36348.00 − 37731.00 = -1383.00；delta = -1383.00 × 8.5 = -11755.50（对照 − 主）。"
+    ],
+    "income-tax": [
+      "R2.1 基线（docs/clauseproof.md §2.1/§3、docs/r2-case-gate.md）：主坐标 2022 应纳税额 11880.00、对照坐标 2023 应纳税额 9480.00，差 -2400.00。",
+      "记录面：每坐标 16 条（docs/clauseproof.md §2.1）；差异 16 条 = 2 条 rule_parameter_changed + 14 条 downstream_amount_changed（R2.1 基线）；verify 32/32 matched。",
+      "三件套文件 sha256 取自 R2.1 基线（LF 落盘）；matter.example.json 另有 Windows 工作树 CRLF 口径。"
+    ]
+  },
+  "domains": {
+    "labor-entitlement": {
+      "pack_id": "labor-entitlement",
+      "matter_id": "M-2026-LAB-001",
+      "decision_id": "M-2026-LAB-001-D1",
+      "verify_id": "M-2026-LAB-001-V1",
+      "sample_path": "samples/r2-labor/matter.labor.json",
+      "files": {
+        "draft": {
+          "path": "samples/r2-labor/matter.labor.json",
+          "sha256": "ff13a835e579932b25d528e714cab111bcb4fd4354a55d79d059569f13bc9e25"
+        },
+        "matter": {
+          "path": "samples/r2-labor/M-2026-LAB-001.matter.json",
+          "sha256": "42b88e386dd0cdfcc8ce0745436972f186e8ee4b620c94ba643581d5f9282c2f"
+        },
+        "decision": {
+          "path": "samples/r2-labor/M-2026-LAB-001.decision.json",
+          "sha256": "89f5a3d526f16ffa1fedc8fe921fbb9db84f973e2779f94be86f9a1b97495557"
+        },
+        "verify": {
+          "path": "samples/r2-labor/M-2026-LAB-001.verify.json",
+          "sha256": "d60d5981517c263d45d9d02b88f14fb8c1a1482befb627e15a1047dae42a2399"
+        }
+      },
+      "documents": {
+        "matter": {
+          "content_sha256": "8004fe62bbd0a116d262578b780ac0b57f3e436f13628762232ebeaa95aeb80c",
+          "facts_sha256": "d5e74f0df7b24edd723996e0bb71f205a68eb893b744bdbc34d2a2abfd3ec344"
+        },
+        "decision": {
+          "content_sha256": "4eb399219f7508604c59fac5f859701a88cce50fedd9c33facb1b95d1b0a5d66",
+          "artifact_sha256": "6f52d835c046332e018cf335fd306a17df7931011c62af3a88eaad186eb3232a",
+          "facts_sha256": "d5e74f0df7b24edd723996e0bb71f205a68eb893b744bdbc34d2a2abfd3ec344"
+        },
+        "verify": {
+          "content_sha256": "f2bf128979fcd4a72cfcb1bac03d9f63f45cc23eb3ab360fa332dff461f63220"
+        }
+      },
+      "coordinates": [
+        {
+          "year": 2026,
+          "region": "310000",
+          "pack_id": "labor-entitlement",
+          "pack_version": "2026-10-13",
+          "pack_file": "ruleset-310000-2026.json",
+          "pack_sha256": "18cfb06d1471e3495118415c17a09b109daa64b0aba4c377e447296d7bb8cf18"
+        },
+        {
+          "year": 2026,
+          "region": "110000",
+          "pack_id": "labor-entitlement",
+          "pack_version": "2026-10-13",
+          "pack_file": "ruleset-110000-2026.json",
+          "pack_sha256": "2e2e8cc75e4bf3c69b9cebe3ed09e86f33ffdf4fedfdbd1a42207a99a3a005f9"
+        }
+      ],
+      "worksheet": {
+        "cap_multiple": "3",
+        "years": "8.5",
+        "notice_pay": "40000.00",
+        "coordinates": [
+          {
+            "coordinate_role": "primary",
+            "social_avg_wage_monthly": "12577.00",
+            "cap": "37731.00",
+            "amount": "360713.50"
+          },
+          {
+            "coordinate_role": "contrast",
+            "social_avg_wage_monthly": "12116.00",
+            "cap": "36348.00",
+            "amount": "348958.00"
+          }
+        ],
+        "cap_delta": "-1383.00",
+        "delta": "-11755.50"
+      },
+      "decision": {
+        "status": "staged",
+        "recompute_status": "not_run",
+        "results": [
+          {
+            "coordinate_index": 0,
+            "coordinate_role": "primary",
+            "verdict": "pass",
+            "record_count": 1,
+            "amount": "360713.50",
+            "records": [
+              {
+                "record_key": "labor_severance",
+                "organ_record_id": "labor.severance@LCL-40",
+                "verdict": "pass",
+                "basis_ref_clause_id": "LCL-40",
+                "basis_ref_status": "verified",
+                "amount": "360713.50",
+                "calculation_result": "360713.50"
+              }
+            ]
+          },
+          {
+            "coordinate_index": 1,
+            "coordinate_role": "contrast",
+            "verdict": "pass",
+            "record_count": 1,
+            "amount": "348958.00",
+            "records": [
+              {
+                "record_key": "labor_severance",
+                "organ_record_id": "labor.severance@LCL-40",
+                "verdict": "pass",
+                "basis_ref_clause_id": "LCL-40",
+                "basis_ref_status": "verified",
+                "amount": "348958.00",
+                "calculation_result": "348958.00"
+              }
+            ]
+          }
+        ],
+        "difference_count": 1,
+        "differences": [
+          {
+            "record_key": "labor_severance",
+            "classification": "downstream_amount_changed",
+            "cause_kind": "rule_parameter_changed",
+            "primary_amount": "360713.50",
+            "contrast_amount": "348958.00",
+            "delta": "-11755.50",
+            "primary_basis_clause_id": "LCL-47",
+            "contrast_basis_clause_id": "LCL-47",
+            "primary_basis_path_contains": [
+              "ruleset-310000-2026.json",
+              "pack_version=2026-10-13",
+              "pack_sha256=18cfb06d1471e3495118415c17a09b109daa64b0aba4c377e447296d7bb8cf18"
+            ],
+            "contrast_basis_path_contains": [
+              "ruleset-110000-2026.json",
+              "pack_version=2026-10-13",
+              "pack_sha256=2e2e8cc75e4bf3c69b9cebe3ed09e86f33ffdf4fedfdbd1a42207a99a3a005f9"
+            ],
+            "explanation_contains": [
+              "社平工资",
+              "三倍封顶",
+              "37731.00",
+              "36348.00",
+              "8.5",
+              "11755.50",
+              "非输入事实被改动"
+            ]
+          }
+        ],
+        "result_delta": "-11755.50",
+        "classification_counts": {
+          "rule_parameter_changed": 0,
+          "downstream_amount_changed": 1
+        },
+        "applicability": {
+          "primary_adopted": true,
+          "contrast_adopted": false,
+          "contrast_not_adopted_reason_contains": [
+            "北京坐标仅作地区对照，不适用于上海事件"
+          ]
+        }
+      },
+      "verify": {
+        "outcome": "matched",
+        "exit_code": 0,
+        "recompute_mode": "independent_rerun",
+        "recompute_status": "matched",
+        "records_compared": 2,
+        "records_matched": 2,
+        "records_per_coordinate": [
+          1,
+          1
+        ],
+        "coordinate_amounts": [
+          "360713.50",
+          "348958.00"
+        ],
+        "integrity_decision_sha256_matched": true,
+        "stale": false,
+        "numbers_source": "recomputed_from_matter_facts",
+        "trusted_decision_numbers": false
+      }
+    },
+    "income-tax": {
+      "pack_id": "income-tax",
+      "matter_id": "M-2022-IT-001",
+      "decision_id": "M-2022-IT-001-D1",
+      "verify_id": "M-2022-IT-001-V1",
+      "sample_path": "samples/r2-contract/matter.example.json",
+      "files": {
+        "sample": {
+          "path": "samples/r2-contract/matter.example.json",
+          "sha256": "d19aeaab1a7c6d625d979ab595b6ce955a15f65ab126ce40c6d0d82eab180964",
+          "sha256_alt": "0bb579a591b23a7423a81b9f45c229d5e8863caaf5240686f67eb756ee8b9d42"
+        },
+        "matter": {
+          "sha256": "d19aeaab1a7c6d625d979ab595b6ce955a15f65ab126ce40c6d0d82eab180964"
+        },
+        "decision": {
+          "sha256": "4726723a1551aaeebba00359224d944d31da8e9a8c6ad7f0e9ddc51ac59fb018"
+        },
+        "verify": {
+          "sha256": "47e5a1366e2d13b1bca75aafa9635778d02cfe8dd47c2436e9d581b20f1c54d0"
+        }
+      },
+      "documents": {
+        "matter": {
+          "content_sha256": "89ad702fe297aa05e3230ca596e7ab8dfd752788ebf4918ed43696f0fd22aa76",
+          "facts_sha256": "bdb05c27c29096769ef183d3c191dd9425f3796ce46a0470b15bd2d61e8a24ba"
+        },
+        "decision": {
+          "content_sha256": "20ab8320c8d3486bd5d649c1d6966b383a7da78f83bfca041958d75aa5eec3a6",
+          "artifact_sha256": "7b6c1c53d26b3cd906dd01f908d057563339c69dee865607913d3e77c9e07729",
+          "facts_sha256": "bdb05c27c29096769ef183d3c191dd9425f3796ce46a0470b15bd2d61e8a24ba"
+        },
+        "verify": {
+          "content_sha256": "cf3568fedb6bf1ef6a91291dd779d5f90af0068dea7f362f849fadb827b5667f"
+        }
+      },
+      "coordinates": [
+        {
+          "year": 2022,
+          "region": "CN",
+          "pack_id": "income-tax",
+          "pack_version": "2026-10-07",
+          "pack_file": "ruleset-2022.json",
+          "pack_sha256": "26840cab2aa720d7133604bb6a2dfcd97de8b416cd8d4fc9c6958c144837bd01"
+        },
+        {
+          "year": 2023,
+          "region": "CN",
+          "pack_id": "income-tax",
+          "pack_version": "2026-10-07",
+          "pack_file": "ruleset-2023.json",
+          "pack_sha256": "03c0d7fedaf44af1514fe5c3b66355d6c7ab2dcce609533a5952edd95d804861"
+        }
+      ],
+      "decision": {
+        "status": "staged",
+        "recompute_status": "not_run",
+        "results": [
+          {
+            "coordinate_index": 0,
+            "coordinate_role": "primary",
+            "verdict": "pass",
+            "record_count": 16,
+            "amount": "11880.00",
+            "records": [
+              {
+                "record_key": "tax-result",
+                "organ_record_id": "tax.result@contract:ledger",
+                "basis_ref_status": "verified",
+                "amount": "11880.00",
+                "calculation_result": "11880.00"
+              },
+              {
+                "record_key": "tax-settlement",
+                "organ_record_id": "tax.settlement@S61:第六条（累计减除费用按照5000元/月乘以当年截至本月任职受雇月份数计算）",
+                "basis_ref_status": "verified",
+                "amount": "11880.00",
+                "calculation_result": "11880.00"
+              }
+            ]
+          },
+          {
+            "coordinate_index": 1,
+            "coordinate_role": "contrast",
+            "verdict": "pass",
+            "record_count": 16,
+            "amount": "9480.00",
+            "records": [
+              {
+                "record_key": "tax-result",
+                "organ_record_id": "tax.result@contract:ledger",
+                "basis_ref_status": "verified",
+                "amount": "9480.00",
+                "calculation_result": "9480.00"
+              },
+              {
+                "record_key": "tax-settlement",
+                "organ_record_id": "tax.settlement@S61:第六条（累计减除费用按照5000元/月乘以当年截至本月任职受雇月份数计算）",
+                "basis_ref_status": "verified",
+                "amount": "9480.00",
+                "calculation_result": "9480.00"
+              }
+            ]
+          }
+        ],
+        "difference_count": 16,
+        "differences": [
+          {
+            "record_key": "tax-result",
+            "classification": "downstream_amount_changed",
+            "primary_amount": "11880.00",
+            "contrast_amount": "9480.00",
+            "delta": "-2400.00"
+          },
+          {
+            "record_key": "tax-settlement",
+            "classification": "downstream_amount_changed",
+            "primary_amount": "11880.00",
+            "contrast_amount": "9480.00",
+            "delta": "-2400.00"
+          }
+        ],
+        "result_delta": "-2400.00",
+        "classification_counts": {
+          "rule_parameter_changed": 2,
+          "downstream_amount_changed": 14
+        },
+        "applicability": {
+          "primary_adopted": true,
+          "contrast_adopted": false,
+          "contrast_not_adopted_reason_contains": [
+            "不属于 2023 纳税年度"
+          ]
+        }
+      },
+      "verify": {
+        "outcome": "matched",
+        "exit_code": 0,
+        "recompute_mode": "independent_rerun",
+        "recompute_status": "matched",
+        "records_compared": 32,
+        "records_matched": 32,
+        "records_per_coordinate": [
+          16,
+          16
+        ],
+        "coordinate_amounts": [
+          "11880.00",
+          "9480.00"
+        ],
+        "integrity_decision_sha256_matched": true,
+        "stale": false,
+        "numbers_source": "recomputed_from_matter_facts",
+        "trusted_decision_numbers": false
+      }
+    }
+  }
+}

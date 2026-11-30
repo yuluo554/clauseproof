@@ -2,7 +2,8 @@
 
 > **状态：R2.1a 已实现 `matter init` / `matter decide` / `decision assemble`；
 > R2.1b 已实现 `decision verify` 与最终发布门；R2.2a 已增加第二核心域
-> `labor-entitlement`（经济补偿切片）。**
+> `labor-entitlement`（经济补偿切片）；R2.2b 已交付人读复核手册、独立期望表
+> 与只读核对工具（复核本身由非作者审计执行，作者不自签）。**
 > 前三命令只写 `<out>/.staging/`；`decision verify` 先写 staging verify，
 > 独立重跑全部 matched 才发布最终三件套，失败不发布、不覆盖旧最终文件。
 >
@@ -214,6 +215,9 @@ R2.0 **不删除任何器官**，也不改既有 `check`。归档退场只在 R2
 | 文档 | 内容 |
 |---|---|
 | [`docs/r2-clauseproof-contract.md`](r2-clauseproof-contract.md) | matter/decision/verify 字段、哈希链、stale、失败暂存、退出码 |
+| [`docs/r2-clauseproof-review-manual.md`](r2-clauseproof-review-manual.md) | R2.2b 人读复核手册：复跑两域、定位全部差异、哈希链/发布门、负控、签字表 |
+| [`docs/r2-clauseproof-expected-values.json`](r2-clauseproof-expected-values.json) | R2.2b 独立期望表（两域哈希/金额/差异；来源可追溯） |
+| [`tools/review_decision.py`](../tools/review_decision.py) | R2.2b 只读核对工具（不写文件、不重跑器官；rc 0/1/2） |
 | [`docs/r2-case-gate.md`](r2-case-gate.md) | R2.0 对照样本门：命令、输出、算术、规则条目、12 个负例、文件名断言 |
 | [`docs/r2-organ-boundaries.md`](r2-organ-boundaries.md) | 核心 7 / 可选 9 / 归档 6 的逐项边界与退场门 |
 | [`samples/r2-contract/matter.example.json`](../samples/r2-contract/matter.example.json) | 合成契约示例（`provenance.synthetic=true`），不是真实案件 |

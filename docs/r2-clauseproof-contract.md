@@ -2,7 +2,8 @@
 
 > **状态：R2.0 契约已锁定；R2.1a 已实现 `matter init` / `matter decide` /
 > `decision assemble`，R2.1b 已实现 `decision verify` 与最终发布门；
-> R2.2a 已增加第二核心域 `labor-entitlement`（经济补偿切片）。**
+> R2.2a 已增加第二核心域 `labor-entitlement`（经济补偿切片）；
+> R2.2b 已交付人读复核手册、独立期望表与只读核对工具（复核本身由非作者审计执行）。**
 > 本文锁定 `matter` / `decision` / `decision-verify` 三个对象的字段、哈希、文件名、
 > 失败暂存与聚合退出码。R2.1a/R2.1b 只增加运行时与测试，不改本节锁定的字段、负例或聚合码；
 > R2.2a 只把「单域硬编码」泛化为按 `ruleset.pack_id` 分派的领域适配器，
@@ -10,6 +11,9 @@
 > schema 位于 [`docs/schemas/`](schemas/)，R2.0 的实测证据见 [`docs/r2-case-gate.md`](r2-case-gate.md)；
 > R2.1a/R2.1b 的实现边界与命令示例见 [`docs/clauseproof.md`](clauseproof.md)；
 > R2.2a 第二域切片见 [`docs/r2-labor-slice.md`](r2-labor-slice.md)。
+> R2.2b 复核手册见 [`docs/r2-clauseproof-review-manual.md`](r2-clauseproof-review-manual.md)，
+> 期望表见 [`docs/r2-clauseproof-expected-values.json`](r2-clauseproof-expected-values.json)，
+> 只读工具见 [`tools/review_decision.py`](../tools/review_decision.py)。
 
 ## 0. 适用范围
 
@@ -19,7 +23,7 @@
 | 契约对象 | `matter`、`decision`、`decision-verify`（三份 schema 自 R2.0 起未改） |
 | schema 版本 | `schema_version = "r2.0"` |
 | 已实现命令 | `list` / `check`（记录级，未改）；R2.1a：`matter init`、`matter decide`、`decision assemble`；R2.1b：`decision verify` |
-| 未实现命令 | 无（verify 已实现；R2.2b–R2.4 主线未开始） |
+| 未实现命令 | 无（verify 已实现；R2.3/R2.4 主线未开始；R2.2b 手册/工具已交付，复核由审计执行） |
 | 领域（R2.2a） | `income-tax`（年度册；`region=CN`，2019–2026）与 `labor-entitlement`（地区×年度；本切片只接 `severance`） |
 | 领域识别 | 只认 `coordinates[].ruleset.pack_id`：两坐标必须相同且已注册；混用/未知 → 3（不取第一个） |
 | 落盘边界 | `matter init` / `matter decide` / `decision assemble` 只写 `.staging/`；`decision verify` 先写 staging verify，matched 才发布最终三件套 |
@@ -416,3 +420,24 @@ labor 切片只接 `severance`（`modules=["severance"]`）；`overtime` /
   但决定/组装/核验一律被器官 status 门控拦截（2），不得出金额；
 - ⚠️ 样例 `M-2026-LAB-001` 为合成契约示例，不构成法律意见，也不是真实案件：
   经济补偿数值只用于证明「同一事实 × 两个已核对地区坐标」的契约链路。
+
+## 12. R2.2b：人读复核手册与只读核对工具
+
+R2.2b **不改** `matter` / `decision` / `decision-verify` 三份 schema、产品代码、
+样例、CI 与 R2.2a 的 26 项测试；只新增复核交付面：
+
+| 交付 | 路径 | 作用 |
+|---|---|---|
+| 人读复核手册 | [`docs/r2-clauseproof-review-manual.md`](r2-clauseproof-review-manual.md) | 非作者复核人按文档复跑两域、定位 labor 全部差异、核哈希链/发布门、执行负控并签字 |
+| 独立期望表 | [`docs/r2-clauseproof-expected-values.json`](r2-clauseproof-expected-values.json) | 两域文件/content/artifact/pack 哈希与关键值；来源写 `sources`（labor 参数包+公式；income-tax R2.1 基线） |
+| 只读核对工具 | [`tools/review_decision.py`](../tools/review_decision.py) | 三件套 × 期望表对账；`rc=0` 全过 / `1` 有差异 / `2` 输入不合法；不写文件、不重跑器官、不复用 `r2.canon/decision/verify` |
+| 守门测试 | `tests/test_r2_review_manual.py` | 27 项：期望表溯源、两域 rc0、8 类篡改 rc1、输入非法 rc2、只读 manifest、手册值与命令复现 |
+
+边界：
+
+- **手册完成 ≠ 复核通过**。本批不宣称“第二复核已完成/通过”；
+  实际复核由非作者审计/复核人执行并签署。
+- 工具只做**对账**：不判断规则/数值正确性、不校验事实真实性、不校验条文原文；
+  `integrity` 只证明字节未改，`recompute` 只证明独立重跑一致。
+- 复核范围仍只覆盖 labor `severance` 切片与 income-tax 2022/2023 回归；
+  广东/江苏 pending 参数包不出金额；样例不是法律意见。
