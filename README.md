@@ -108,27 +108,25 @@ python -m medreview.cli selftest
 | slug | 来源 | 状态 |
 |---|---|---|
 | `labeling-claims` | target-map ① 行 | ✅ 已迁入（27 条生效 / 7 条待核对；判据 1/3 见器官文档 §6.1） |
-| `checkup-ranges` | target-map ① 行 | ✅ 已迁入（19 条区间条目全部待核对 → 无自印区间即拒判；退出码语义差见器官文档 §3.3/§5） |
 | `petfood-label` | target-map ① 行 | ✅ 已迁入（43 条生效 / 2 条待核对；干物质基准换算 + 适用域画像） |
-| `cost-card` | target-map ① 行 | ✅ 已迁入（10 条净料率 + 目标毛利率 + 波动阈值，全部 verified；依据 = **参数包条目**，不冒充法规文号；判据见器官文档 §5/§6） |
 | `lease-terms` | target-map ① 行 | ✅ 已迁入（京/沪 + 民法典 21 条规则；五态判定 + 法条原文锚点 + 义务分栏；见器官文档 §5/§6） |
-| `policy-intake` | target-map ① 行 | ✅ 已迁入（数据契约 8 条：schema / 日期真实性 / 文号三态 / 部门最长优先 / 双键去重；见器官文档 §5/§6） |
 | `extreme-terms` | target-map ① 行 | ✅ 已迁入（133 条词表 + 前缀树扫描 + 广告法/医疗广告办法原文锚点；词表为非官方整理快照，见器官文档 §5） |
 | `bid-conformity` | target-map ① 行 | ✅ 已迁入（21 条 CHK-*：资格/星号/算术/保证金/时间/否决/低价；依据=已核对法规条文块或招标条款；退出码语义差见器官文档 §5） |
-| `expense-ledger` | target-map ① 行 | ✅ 已迁入（多平台账单真实支出对账：行三态 + 商户归一化 + 跨平台去重 + 语义识别 + 订阅识别；依据=规则包参数条目，经验默认非官方；见器官文档 §5/§6） |
 | `ebike-limits` | target-map ① 行 | ✅ 已迁入（电动自行车三维限值判定：整车/电池/充电器 × GB 17761-2024 等三册；四态判定 + status 门控 + 条款锚点；规则包逐字节随包；见器官文档 §5/§6） |
 | `food-label` | target-map ① 行 | ✅ 已迁入（预包装**人**食品标签双标尺：GB 7718-2011 现行 / 2025 过渡期 47 条规则 + 数值复算；与 `petfood-label` 零共享规则；退出码语义差见器官文档 §5） |
 | `ghg-ledger` | target-map ① 行 | ✅ 已迁入（组织温室气体排放核算：GB/T 32150 双标尺 × 年度 × 行业三维门控 + 逐源核算 + 质量校核 + 配额试算；规则包 40 册逐字节随包；见器官文档 §5/§6） |
 | `income-tax` | target-map ① 行 | ✅ 已迁入（个人所得税联动判定：八个年度规则包 + status 门控 + 累计预扣 + 年度汇算 + 社保联动 + 七项扣除 + 年终奖择优；规则包逐字节随包；见器官文档 §5/§6） |
-| `invoice-ledger` | target-map ① 行 | ✅ 已迁入（电子发票台账判定：精确/联合键/模糊重复 + 连号拆分 + 票面算术 + 大写金额 + 时间逻辑；三级语义 + 法规条款锚点；与 `expense-ledger` 零复用；退出码语义差见器官文档 §5） |
 | `labor-entitlement` | target-map ① 行 | ✅ 已迁入（劳动用工权益：经济补偿/赔偿金 + 加班费 + 未休年休假 + 二倍工资；地区×年度参数包 + status 门控 + 法条锚点；与 `income-tax` 零复用；见器官文档 §5/§6） |
 | `occupational-surveillance` | target-map ① 行 | ✅ 已迁入（职业健康监护：GBZ 188—2025/2014 双版本 × 82/97 因素矩阵 + 覆盖度四态 + 周期判定 + 版本对照；第 8–9 章 15 因素明细 pending 如实登记；见器官文档 §5/§6） |
 | `patent-annuity` | target-map ① 行 | ✅ 已迁入（专利年费：4 类型双闭阶梯 + 滞纳金自然月/上限 + 费减资格与多政策择一 + 组合排期；规则包逐字节随包；见器官文档 §5/§6） |
-| `picrecall` | target-map ① 行 | ✅ 已迁入（截图相似分组：pHash 汉明距离单链聚类 + 分辨率/大小/mtime 保留建议 + 只读纪律（AST 守门）；数据契约锚点；见器官文档 §5/§6） |
 | `pipl-audit` | target-map ① 行 | ✅ 已迁入（个人信息保护合规审计：4 门槛义务分栏 + 26 检查项四态 + 汇总语义（未评估不冒充合规）+ status 门控 + 规则包坐标；示例包标注合成；见器官文档 §5/§6） |
 | `two-tickets` | target-map ① 行 | ✅ 已迁入（电力两票核查：7 票种 × 7 类 check_type + 三级结论 + 依据闸（30/39 待核对降级待人工确认，如实登记）+ 复核锚；票面解析留输入层；见器官文档 §5/§6） |
 | `policy-review` | target-map ① 行 | ✅ 已迁入（隐私政策文本审查：条款切分 + 十类模式 + 否定/中和抑制 + 165 条法条锚点 + 三级分级（缺硬锚点不得高）；纯本地零网络；见器官文档 §5/§6） |
 | `safety-fee` | target-map ① 行 | ✅ 已迁入（安全生产费用：双版本年度锚定 + 四类计提机制（超额累退逐段量化）+ 依据选择 + 支出四态 + 使用进度 + 双版本对照；2012 进度门槛 pending 如实拦截；见器官文档 §5/§6） |
+
+> **R2.3a（2026-11-30）**：归档器官已退场，上表 =**16** 个活跃器官（核心 7 + 可选 9）。
+> 退场清单与逐项边界见 [`docs/r2-organ-boundaries.md`](docs/r2-organ-boundaries.md) §4，
+> 可选 9 的逐器官评估见 [`docs/r2-optional-evaluation.md`](docs/r2-optional-evaluation.md)。
 
 **R2.1 主链路（4 命令；verify 匹配才发布最终三件套）**
 
@@ -174,14 +172,6 @@ clauseproof check labeling-claims \
   --input samples/labeling-claims/card-image-metadata-stripped.json \
   --basis src/clauseproof/packs/labeling-claims/data/clauses.json --json
 
-# 体检指标区间判定（报告自印区间优先；内置区间须已核对）
-clauseproof check checkup-ranges \
-  --input samples/checkup-ranges/measurement-high-alt.json \
-  --basis src/clauseproof/packs/checkup-ranges/data/clauses.json
-clauseproof check checkup-ranges \
-  --input samples/checkup-ranges/measurement-normal-tc.json \
-  --basis src/clauseproof/packs/checkup-ranges/data/clauses.json --json
-
 # 宠物食品标签合规判定（GB/T 31216/31217 + 公告20号标签规定）
 clauseproof check petfood-label \
   --input samples/petfood-label/card-ok.json \
@@ -189,25 +179,6 @@ clauseproof check petfood-label \
 clauseproof check petfood-label \
   --input samples/petfood-label/card-missing.json \
   --basis src/clauseproof/packs/petfood-label/data/clauses.json --json
-
-# 菜品成本卡判定（进货行三态 + 净料换算 + 毛利率定价 + 波动预警；依据 = 参数包条目）
-clauseproof check cost-card \
-  --input samples/cost-card/ledger-demo.json \
-  --basis src/clauseproof/packs/cost-card/data/clauses.json
-clauseproof check cost-card \
-  --input samples/cost-card/ledger-clean.json \
-  --basis src/clauseproof/packs/cost-card/data/clauses.json --json
-clauseproof check cost-card \
-  --input samples/cost-card/ledger-demo-alert.json \
-  --basis src/clauseproof/packs/cost-card/data/clauses.json
-
-# 多平台账单真实支出对账（行三态 + 归一化 + 跨平台去重 + 语义 + 订阅；依据 = 规则包参数条目）
-clauseproof check expense-ledger \
-  --input samples/expense-ledger/ledger-readme.json \
-  --basis src/clauseproof/packs/expense-ledger/data/clauses.json
-clauseproof check expense-ledger \
-  --input samples/expense-ledger/ledger-clean.json \
-  --basis src/clauseproof/packs/expense-ledger/data/clauses.json --json
 
 # 电动自行车三维限值判定（整车/电池/充电器 × GB 强制标准；未提供不判符合）
 clauseproof check ebike-limits \
@@ -241,14 +212,6 @@ clauseproof check income-tax \
   --input samples/income-tax/claims-reject.json \
   --basis src/clauseproof/packs/income-tax/data/clauses.json --json
 
-# 电子发票台账判定（八规则 + 三级语义；时间基准显式输入，器官不读时钟）
-clauseproof check invoice-ledger \
-  --input samples/invoice-ledger/ledger-readme.json \
-  --basis src/clauseproof/packs/invoice-ledger/data/clauses.json
-clauseproof check invoice-ledger \
-  --input samples/invoice-ledger/ledger-clean.json \
-  --basis src/clauseproof/packs/invoice-ledger/data/clauses.json --json
-
 # 劳动用工权益判定（经济补偿/赔偿金 + 加班费 + 年休假 + 二倍工资；地区×年度门控）
 clauseproof check labor-entitlement \
   --input samples/labor-entitlement/case-readme.json \
@@ -272,14 +235,6 @@ clauseproof check patent-annuity \
 clauseproof check patent-annuity \
   --input samples/patent-annuity/reduction.json \
   --basis src/clauseproof/packs/patent-annuity/data/clauses.json
-
-# 截图相似分组与保留建议（只读；pHash 指纹入参）
-clauseproof check picrecall \
-  --input samples/picrecall/dedupe-dupes.json \
-  --basis src/clauseproof/packs/picrecall/data/clauses.json
-clauseproof check picrecall \
-  --input samples/picrecall/dedupe-clean.json \
-  --basis src/clauseproof/packs/picrecall/data/clauses.json
 
 # 个人信息保护合规审计（审计义务门槛 + 27 项审查要点四态 + 汇总）
 clauseproof check pipl-audit \
@@ -315,21 +270,17 @@ clauseproof check safety-fee \
 ```
 
 器官的输入字段、规则映射、输出示例与判据留档见 [`docs/labeling-claims.md`](docs/labeling-claims.md)
-（另二十一个器官见 [`docs/checkup-ranges.md`](docs/checkup-ranges.md)、
-[`docs/petfood-label.md`](docs/petfood-label.md)、[`docs/cost-card.md`](docs/cost-card.md)、
-[`docs/lease-terms.md`](docs/lease-terms.md)、[`docs/policy-intake.md`](docs/policy-intake.md)、
+（另十五个器官见 [`docs/petfood-label.md`](docs/petfood-label.md)、
+[`docs/lease-terms.md`](docs/lease-terms.md)、
 [`docs/extreme-terms.md`](docs/extreme-terms.md)、
 [`docs/bid-conformity.md`](docs/bid-conformity.md)、
-[`docs/expense-ledger.md`](docs/expense-ledger.md)、
 [`docs/ebike-limits.md`](docs/ebike-limits.md)、
 [`docs/food-label.md`](docs/food-label.md)、
 [`docs/ghg-ledger.md`](docs/ghg-ledger.md) 与
 [`docs/income-tax.md`](docs/income-tax.md) 与
-[`docs/invoice-ledger.md`](docs/invoice-ledger.md) 与
 [`docs/labor-entitlement.md`](docs/labor-entitlement.md) 与
 [`docs/occupational-surveillance.md`](docs/occupational-surveillance.md) 与
 [`docs/patent-annuity.md`](docs/patent-annuity.md) 与
-[`docs/picrecall.md`](docs/picrecall.md) 与
 [`docs/pipl-audit.md`](docs/pipl-audit.md) 与
 [`docs/two-tickets.md`](docs/two-tickets.md) 与
 [`docs/policy-review.md`](docs/policy-review.md) 与

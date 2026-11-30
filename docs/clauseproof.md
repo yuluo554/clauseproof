@@ -30,7 +30,7 @@
 
 | 能力 | 当前状态 | R2 目标 | 说明 |
 |---|---|---|---|
-| `clauseproof list` | ✅ 已实现 | 保留为调试入口 | 22 个器官的 slug/版本/摘要 |
+| `clauseproof list` | ✅ 已实现 | 保留为调试入口 | 16 个器官的 slug/版本/摘要 |
 | `clauseproof check <organ>` | ✅ 已实现 | 保留为单器官调试入口 | 一次一个器官、一个 subject、一个 `Report` |
 | `matter init` | ✅ R2.1a | 保留 | 校验草稿 → `.staging/<matter_id>.matter.json`，计算 `content_sha256`/`storage` |
 | `matter decide` | ✅ R2.1a | 保留 | 领域门 + 事实完整性门 → 主/对照各跑一次该域器官；只输出摘要，不写文件 |
@@ -166,16 +166,19 @@ clauseproof decision verify --matter .r2-lab/.staging/M-2026-LAB-001.matter.json
 契约细节（ID/文件名、哈希链、stale、失败暂存、退出码、verify 独立性）见
 [`docs/r2-clauseproof-contract.md`](r2-clauseproof-contract.md)。
 
-## 5. 器官三分（22 = 7 / 9 / 6）
+## 5. 器官三分（R2.3a 后活跃面 = 16 = 7 / 9）
 
 | 分类 | 数量 | 名单 |
 |---|---:|---|
 | **主体核心** | **7** | `income-tax`、`labor-entitlement`、`food-label`、`occupational-surveillance`、`safety-fee`、`patent-annuity`、`ghg-ledger` |
 | **可选扩展** | **9** | `labeling-claims`、`petfood-label`、`lease-terms`、`extreme-terms`、`bid-conformity`、`ebike-limits`、`pipl-audit`、`two-tickets`、`policy-review` |
-| **归档出活跃面** | **6** | `checkup-ranges`、`cost-card`、`policy-intake`、`expense-ledger`、`invoice-ledger`、`picrecall` |
 
-R2.0 **不删除任何器官**，也不改既有 `check`。归档退场只在 R2.3 主链路验收后单独派批；
-理由与逐项清单见 [`docs/r2-organ-boundaries.md`](r2-organ-boundaries.md)。
+R2.0 划出的「归档出活跃面 6」已在 **R2.3a（2026-11-30）** 执行退场：活跃注册表、
+`packs/<slug>/`、随包数据、样例、器官文档与对应测试一并退出；Git 历史、Stage 2 台账、
+历史审计与 waiver 不动。退场清单、逐项理由与边界见
+[`docs/r2-organ-boundaries.md`](r2-organ-boundaries.md) §4；
+可选 9 的逐器官对照评估（是否进主体 / 缺什么）见
+[`docs/r2-optional-evaluation.md`](r2-optional-evaluation.md)。
 
 ## 6. 聚合工作流退出码（0/1/2/3）
 
@@ -219,7 +222,8 @@ R2.0 **不删除任何器官**，也不改既有 `check`。归档退场只在 R2
 | [`docs/r2-clauseproof-expected-values.json`](r2-clauseproof-expected-values.json) | R2.2b 独立期望表（两域哈希/金额/差异；来源可追溯） |
 | [`tools/review_decision.py`](../tools/review_decision.py) | R2.2b 只读核对工具（不写文件、不重跑器官；rc 0/1/2） |
 | [`docs/r2-case-gate.md`](r2-case-gate.md) | R2.0 对照样本门：命令、输出、算术、规则条目、12 个负例、文件名断言 |
-| [`docs/r2-organ-boundaries.md`](r2-organ-boundaries.md) | 核心 7 / 可选 9 / 归档 6 的逐项边界与退场门 |
+| [`docs/r2-organ-boundaries.md`](r2-organ-boundaries.md) | 核心 7 / 可选 9 / 归档 6 的逐项边界、退场门与 R2.3a 退场执行记录 |
+| [`docs/r2-optional-evaluation.md`](r2-optional-evaluation.md) | R2.3a 可选 9 评估：真实对照场景 / 是否进主体 / 缺什么（不删除器官、不写成已验证） |
 | [`samples/r2-contract/matter.example.json`](../samples/r2-contract/matter.example.json) | 合成契约示例（`provenance.synthetic=true`），不是真实案件 |
 
 ## 10. 非目标

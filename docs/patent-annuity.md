@@ -57,7 +57,7 @@ clauseproof check patent-annuity \
 
 | 维度 | `patent-annuity`（本器官） | 既有器官 |
 |---|---|---|
-| 对象 | **专利年费 / 滞纳金 / 费减 / 组合排期** | 个税（`income-tax`）/ 劳动给付（`labor-entitlement`）/ 发票（`invoice-ledger`）等 |
+| 对象 | **专利年费 / 滞纳金 / 费减 / 组合排期** | 个税（`income-tax`）/ 劳动给付（`labor-entitlement`）/ 食品标签（`food-label`）等 |
 | 依据 | 国家知识产权局费率表 + 财税〔2016〕78 号 + 公告 316/594 | 各自法规/标准/参数包 |
 | 金额口径 | 专利类型 × 年度阶梯（1-3 / 4-6 / …） | 各自规则表 |
 
