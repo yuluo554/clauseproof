@@ -17,6 +17,7 @@
 """
 
 import copy
+import hashlib
 import json
 import re
 import sys
@@ -51,7 +52,23 @@ LAB_DECISION_REL = Path(".staging") / (LAB_ID + ".decision.json")
 LAB_VERIFY_REL = Path(".staging") / (LAB_ID + ".verify.json")
 
 #: R2.1 income-tax 回归基线（R2.2a 重构前后逐字节一致）。
-TAX_SAMPLE_SHA = "0bb579a591b23a7423a81b9f45c229d5e8863caaf5240686f67eb756ee8b9d42"
+#:
+#: 样例 ``samples/r2-contract/matter.example.json`` 在 ``.gitattributes`` 里是
+#: ``text=auto eol=lf``，同一份文本有两种落盘口径（**两种都必须被接受**）：
+#:
+#: * ``TAX_SAMPLE_RAW_SHA_CRLF`` = ``0bb579a5…``（3292 字节）：Windows 本机工作树
+#:   的 CRLF 形态，即 R2.2a 审计基线 §1 记录的实测值；
+#: * ``TAX_SAMPLE_LF_SHA`` = ``d19aeaab…``（3167 字节）：干净 checkout / git blob
+#:   的 LF 形态；样例本身已带 ``storage`` + ``content_sha256``，因此它与
+#:   ``matter init`` 产物 ``M-2022-IT-001.matter.json`` 逐字节相同。
+#:
+#: 断言因此比较**换行归一后**的字节（跨平台不变），原始字节只作“仅这两种形态”
+#: 的白名单校验；不得把某一平台的原始字节哈希写死。
+TAX_SAMPLE_RAW_SHA_CRLF = (
+    "0bb579a591b23a7423a81b9f45c229d5e8863caaf5240686f67eb756ee8b9d42")
+TAX_SAMPLE_LF_SHA = (
+    "d19aeaab1a7c6d625d979ab595b6ce955a15f65ab126ce40c6d0d82eab180964")
+TAX_SAMPLE_RAW_SHAS = frozenset({TAX_SAMPLE_RAW_SHA_CRLF, TAX_SAMPLE_LF_SHA})
 TAX_MATTER_CONTENT_SHA = (
     "89ad702fe297aa05e3230ca596e7ab8dfd752788ebf4918ed43696f0fd22aa76")
 TAX_ARTIFACT_SHA = {
@@ -523,13 +540,24 @@ def test_labor_fact_kind_mismatch_is_gated(tmp_path):
 # F income-tax 回归（硬门）
 # ---------------------------------------------------------------------------
 def _sha256_file(path):
-    import hashlib
-
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _sha256_lf(path):
+    """换行归一（CRLF→LF）后的 sha256：与 checkout 平台无关。"""
+    return hashlib.sha256(
+        Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def test_income_tax_sample_bytes_unchanged():
-    assert _sha256_file(TAX_SAMPLE) == TAX_SAMPLE_SHA
+    """样例文本未被改动：原始字节只能是 CRLF/LF 两种口径，归一后必须是 LF 哈希。"""
+    raw = Path(TAX_SAMPLE).read_bytes()
+    raw_digest = hashlib.sha256(raw).hexdigest()
+    assert raw_digest in TAX_SAMPLE_RAW_SHAS, (
+        "样例原始字节只允许两种行尾口径：CRLF %s（Windows 本机工作树）/ "
+        "LF %s（干净 checkout），实为 %s"
+        % (TAX_SAMPLE_RAW_SHA_CRLF, TAX_SAMPLE_LF_SHA, raw_digest))
+    assert _sha256_lf(TAX_SAMPLE) == TAX_SAMPLE_LF_SHA
 
 
 def test_income_tax_regression_values_and_bytes(tmp_path, capsys):
