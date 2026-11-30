@@ -10,3 +10,6 @@ data/knowledge/raw/* -text
 *.zip binary
 *.png binary
 *.gif binary
+
+# R2.2a labor 切片样例：LF 固定（跨平台字节一致）
+samples/r2-labor/** text eol=lf

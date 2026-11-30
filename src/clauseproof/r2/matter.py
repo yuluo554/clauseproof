@@ -1,14 +1,18 @@
-"""R2.1a matter：草稿校验、staging 落盘、事实卡到 income-tax 的适配。
+"""R2 matter：草稿校验、staging 落盘、事实卡到器官 subject 的适配。
 
 三条口径不可混：
 
-1. **输入门（2）**：缺事项日期/地区、坐标不是恰好 2 项、两坐标相同、未知年度
-   （2019–2026 之外）、主坐标 year/region 与事项时点不一致、事实值非法；
-2. **契约门（3）**：schema、safeId/保留名、哈希、staging 文件名、规则包身份；
-3. **事实完整性**：``income-tax`` 需要六条具名事实；缺一条 → 2（无法重算，不得
-   硬编码或默认最新年度）。
+1. **输入门（2）**：缺事项日期/地区、坐标不是恰好 2 项、两坐标相同、领域坐标
+   取值非法（年度未注册、地区未登记）、主坐标 year/region 与事项时点不一致、
+   事实值非法、事实卡缺该领域必需事实；
+2. **契约门（3）**：schema、safeId/保留名、哈希、staging 文件名、规则包身份、
+   两坐标 ``pack_id`` 混用/未知领域；
+3. **事实完整性**：由领域适配器声明必需事实；缺一条 → 2（无法重算，不得硬编码
+   或默认最新年度）。事实卡里不放地区/年度（地区/年度只由坐标提供），
+   保证 ``facts_sha256`` 跨坐标一致。
 
-R2.1a 只写 ``<out>/.staging/<matter_id>.matter.json``，不发布最终文件。
+R2.2a 起领域由 ``coordinates[].ruleset.pack_id`` 识别（``income-tax`` /
+``labor-entitlement``）；本模块只做通用门与分派，专业规则一律在器官里。
 """
 
 import copy
@@ -17,38 +21,31 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from clauseproof.r2.adapters.income_tax import (
+    ALLOWED_YEARS,
+    REQUIRED_FACTS,
+)
 from clauseproof.r2.canon import (
     content_sha256,
     facts_sha256,
     is_date_string,
     is_safe_id,
     money,
-    sha256_file,
+)
+from clauseproof.r2.domains import (
+    DomainAdapter,
+    get_domain,
+    resolve_adapter,
+    shared_pack_id,
 )
 from clauseproof.r2.errors import R2ContractError, R2InputError
 from clauseproof.r2.schema import validate_document
 
 SCHEMA_VERSION = "r2.0"
+#: 兼容常量：R2.1 单域实现时的唯一领域。R2.2a 起领域由 ``pack_id`` 识别。
 SUPPORTED_PACK = "income-tax"
-ALLOWED_YEARS = (2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026)
-
-#: income-tax 的具名事实（R2.1a 只支持这一组；顺序固定，便于报错可读）。
-REQUIRED_FACTS = (
-    ("FACT-MONTHLY-GROSS", "amount", "CNY"),
-    ("FACT-MONTH-COUNT", "count", "months"),
-    ("FACT-SPECIAL-DEDUCTION", "amount", "CNY"),
-    ("FACT-CHILD-COUNT", "count", "persons"),
-    ("FACT-CHILD-SHARE", "ratio", "ratio"),
-    ("FACT-ELDERLY-ONLY-CHILD", "boolean", None),
-)
 
 _FACT_KINDS = ("amount", "count", "ratio", "date", "boolean", "text")
-
-
-def _tax_registry():
-    from importlib import import_module
-
-    return import_module("clauseproof.packs.income-tax.registry")
 
 
 def safe_path(path: Any, base: Any = None) -> Path:
@@ -119,8 +116,8 @@ def validate_fact_value(fact: Any) -> None:
         raise R2ContractError("事实 %s：kind 非法 %r" % (fact.get("fact_id"), kind))
 
 
-def validate_input_gates(obj: Any, require_income_tax_facts: bool = False) -> int:
-    """输入门；返回事项日期所属年度。只抛 2（结构/取值）或 3（重复 fact_id）。"""
+def validate_input_gates(obj: Any, require_domain_facts: bool = False) -> int:
+    """输入门；返回事项日期所属年度。只抛 2（结构/取值）或 3（领域/重复 fact_id）。"""
     if not isinstance(obj, dict):
         raise R2InputError("matter 必须是 JSON 对象")
 
@@ -132,11 +129,8 @@ def validate_input_gates(obj: Any, require_income_tax_facts: bool = False) -> in
         raise R2InputError("缺少事项日期 event.event_date")
     if not is_date_string(event_date):
         raise R2InputError("event.event_date 必须是 YYYY-MM-DD")
-    region = event.get("region")
-    if not region:
+    if not event.get("region"):
         raise R2InputError("缺少事项地区 event.region")
-    if region != "CN":
-        raise R2InputError("R2.1a 仅支持 event.region=CN（不做第二地区）")
 
     coordinates = obj.get("coordinates")
     if not isinstance(coordinates, list) or len(coordinates) != 2:
@@ -146,23 +140,13 @@ def validate_input_gates(obj: Any, require_income_tax_facts: bool = False) -> in
     for index, coordinate in enumerate(coordinates):
         if not isinstance(coordinate, dict):
             raise R2InputError("coordinates[%d] 必须是对象" % index)
-        year = coordinate.get("year")
-        if not isinstance(year, int) or isinstance(year, bool):
-            raise R2InputError("coordinates[%d].year 必须是整数" % index)
-        if year not in ALLOWED_YEARS:
-            raise R2InputError("coordinates[%d].year=%d 未注册（允许 2019–2026）"
-                               % (index, year))
-        if coordinate.get("region") != "CN":
-            raise R2InputError("coordinates[%d].region=%r 未注册（R2.1a 仅 CN）"
-                               % (index, coordinate.get("region")))
-    primary = coordinates[0]
-    event_year = int(event_date[:4])
-    if primary["year"] != event_year:
-        raise R2InputError("主坐标 year=%d 与事项日期 %s 不一致"
-                           % (primary["year"], event_date))
-    if primary["region"] != region:
-        raise R2InputError("主坐标 region=%r 与事项地区 %r 不一致"
-                           % (primary["region"], region))
+
+    # 领域只看 pack_id：两坐标必须相同且已注册（混用 → 3，不取第一个）。
+    adapter = resolve_adapter(obj)
+    adapter.check_event(event)
+    for index, coordinate in enumerate(coordinates):
+        adapter.check_coordinate(index, coordinate, event)
+    adapter.check_primary(event, coordinates[0])
 
     facts = obj.get("facts")
     if not isinstance(facts, list) or not facts:
@@ -176,67 +160,34 @@ def validate_input_gates(obj: Any, require_income_tax_facts: bool = False) -> in
                 raise R2ContractError("fact_id 重复：%s" % fact_id)
             seen[fact_id] = index
 
-    if require_income_tax_facts:
-        require_income_tax_fact_values(facts)
-    return event_year
+    if require_domain_facts:
+        adapter.require_fact_values(facts)
+    return int(str(event_date)[:4])
 
 
 def require_income_tax_fact_values(facts: List[dict]) -> None:
-    """事实完整性门：income-tax 需要六条具名事实且 kind/unit 匹配。"""
-    index = {fact.get("fact_id"): fact for fact in facts if isinstance(fact, dict)}
-    missing = [name for name, _kind, _unit in REQUIRED_FACTS if name not in index]
-    if missing:
-        raise R2InputError("事实卡缺少 income-tax 必需事实：%s" % ", ".join(missing))
-    for name, kind, unit in REQUIRED_FACTS:
-        fact = index[name]
-        if fact.get("kind") != kind:
-            raise R2InputError("事实 %s 的 kind 应为 %s，实为 %r"
-                               % (name, kind, fact.get("kind")))
-        if unit is not None and fact.get("unit") != unit:
-            raise R2InputError("事实 %s 的 unit 应为 %s，实为 %r"
-                               % (name, unit, fact.get("unit")))
+    """兼容 R2.1：income-tax 需要六条具名事实且 kind/unit 匹配。"""
+    get_domain(SUPPORTED_PACK).require_fact_values(facts)
 
 
 # ---------------------------------------------------------------------------
 # 规则包身份（3）
 # ---------------------------------------------------------------------------
+def pack_id_of(obj: dict) -> str:
+    """matter/草稿的两坐标共同 ``pack_id``（混用/未知 → 3）。"""
+    if not isinstance(obj, dict):
+        raise R2InputError("matter 必须是 JSON 对象")
+    return shared_pack_id(obj.get("coordinates"))
+
+
+def adapter_of(obj: dict) -> DomainAdapter:
+    """matter/草稿的领域适配器。"""
+    return resolve_adapter(obj)
+
+
 def verify_ruleset_identities(coordinates: List[dict]) -> None:
-    registry = _tax_registry()
-    try:
-        manifest = registry.manifest()
-    except (OSError, ValueError) as exc:
-        raise R2ContractError("income-tax manifest 不可读：%s" % exc)
-    entries = {int(entry["year"]): entry for entry in manifest.get("packs", ())}
-    version = manifest.get("version")
-    data_dir = registry.DATA_DIR
-    for index, coordinate in enumerate(coordinates):
-        ruleset = coordinate.get("ruleset")
-        if not isinstance(ruleset, dict):
-            raise R2ContractError("coordinates[%d] 缺少 ruleset 身份" % index)
-        if ruleset.get("pack_id") != SUPPORTED_PACK:
-            raise R2ContractError(
-                "coordinates[%d].ruleset.pack_id=%r 不是 R2.1a 支持的 %s"
-                % (index, ruleset.get("pack_id"), SUPPORTED_PACK))
-        entry = entries.get(int(coordinate["year"]))
-        if entry is None:
-            raise R2InputError("coordinates[%d].year 无已注册规则包" % index)
-        if ruleset.get("pack_file") != entry.get("file"):
-            raise R2ContractError(
-                "coordinates[%d].ruleset.pack_file=%r 与注册表 %r 不符"
-                % (index, ruleset.get("pack_file"), entry.get("file")))
-        if ruleset.get("pack_version") != version:
-            raise R2ContractError(
-                "coordinates[%d].ruleset.pack_version=%r 与规则包快照 %r 不符"
-                % (index, ruleset.get("pack_version"), version))
-        pack_path = safe_path(os.path.join(data_dir, entry["file"]), base=data_dir)
-        actual = sha256_file(pack_path)
-        if actual != entry.get("sha256"):
-            raise R2ContractError(
-                "随包规则包 %s 字节与 manifest 登记不符" % entry["file"])
-        if ruleset.get("pack_sha256") != actual:
-            raise R2ContractError(
-                "coordinates[%d].ruleset.pack_sha256 与真实文件不符"
-                % index)
+    """兼容 R2.1：按 income-tax 随包注册表核对规则包身份。"""
+    get_domain(SUPPORTED_PACK).verify_identities(coordinates)
 
 
 # ---------------------------------------------------------------------------
@@ -244,8 +195,8 @@ def verify_ruleset_identities(coordinates: List[dict]) -> None:
 # ---------------------------------------------------------------------------
 def normalize_draft(draft: Any) -> dict:
     """草稿 → 可落盘 matter（补 stale/storage/content_sha256，再校验 schema）。"""
-    validate_input_gates(draft, require_income_tax_facts=False)
-    verify_ruleset_identities(draft["coordinates"])
+    validate_input_gates(draft, require_domain_facts=False)
+    adapter_of(draft).verify_identities(draft["coordinates"])
 
     provided_hash = draft.get("content_sha256")
     provided_storage = draft.get("storage")
@@ -292,7 +243,7 @@ def init_matter(request_path: str, out_dir: str) -> Tuple[dict, Path]:
 # ---------------------------------------------------------------------------
 def load_matter(path: str) -> dict:
     matter = read_json(path)
-    validate_input_gates(matter, require_income_tax_facts=False)
+    validate_input_gates(matter, require_domain_facts=False)
     errors = validate_document("matter", matter)
     if errors:
         raise R2ContractError("matter schema 违约：%s" % errors[0])
@@ -306,7 +257,7 @@ def load_matter(path: str) -> dict:
         raise R2ContractError("matter.storage 与契约暂存位不符")
     if matter.get("content_sha256") != content_sha256(matter):
         raise R2ContractError("matter.content_sha256 与内容不符")
-    verify_ruleset_identities(matter["coordinates"])
+    adapter_of(matter).verify_identities(matter["coordinates"])
     return matter
 
 
@@ -322,46 +273,23 @@ def open_blocking_pending(matter: dict) -> List[dict]:
 
 
 # ---------------------------------------------------------------------------
-# 事实卡 → income-tax subject（两个坐标只改变 year）
+# 事实卡 → 器官 subject（兼容 R2.1 的 income-tax 便捷入口）
 # ---------------------------------------------------------------------------
 def subject_from_facts(facts: List[dict], year: int) -> dict:
-    """同一事实卡 → 器官 subject；唯一随坐标变化的是 ``year``。
+    """同一事实卡 → income-tax 器官 subject；唯一随坐标变化的是 ``year``。
 
     事实值原样进入 subject，不做单位换算、不按年度改值。两个坐标的 subject
     去掉 ``year`` 后必须逐字段相等（由 :func:`assert_same_facts` 在运行时复核）。
     """
-    index = {fact["fact_id"]: fact for fact in facts}
-    return {
-        "year": int(year),
-        "uniform_month": {
-            "gross": index["FACT-MONTHLY-GROSS"]["value"],
-            "special_deduction": index["FACT-SPECIAL-DEDUCTION"]["value"],
-        },
-        "month_count": index["FACT-MONTH-COUNT"]["value"],
-        "special_additional_claims": [
-            {
-                "item": "child_education",
-                "children": index["FACT-CHILD-COUNT"]["value"],
-                "share_ratio": index["FACT-CHILD-SHARE"]["value"],
-            },
-            {
-                "item": "support_elderly",
-                "only_child": index["FACT-ELDERLY-ONLY-CHILD"]["value"],
-            },
-        ],
-    }
+    return get_domain(SUPPORTED_PACK).build_subject(
+        facts, {"year": year, "region": "CN"})
 
 
 def assert_same_facts(facts: List[dict], years: Tuple[int, ...]) -> None:
-    """自证：主/对照 subject 除 year 外逐字段相同，否则契约违约（3）。"""
-    subjects = []
-    for year in years:
-        subject = subject_from_facts(facts, year)
-        subject.pop("year")
-        subjects.append(subject)
-    for other in subjects[1:]:
-        if other != subjects[0]:
-            raise R2ContractError("主/对照 subject 除 year 外不一致：事实值被改动")
+    """兼容 R2.1：income-tax 主/对照 subject 除 year 外必须逐字段相同（3）。"""
+    adapter = get_domain(SUPPORTED_PACK)
+    coordinates = [{"year": year, "region": "CN"} for year in years]
+    adapter.assert_same_facts(facts, coordinates)
 
 
 __all__ = [
@@ -376,6 +304,8 @@ __all__ = [
     "validate_input_gates",
     "require_income_tax_fact_values",
     "verify_ruleset_identities",
+    "pack_id_of",
+    "adapter_of",
     "normalize_draft",
     "init_matter",
     "load_matter",

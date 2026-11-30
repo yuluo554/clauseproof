@@ -1,9 +1,12 @@
-"""R2.1b decision verify：事实卡独立重跑、逐项比对、匹配才发布。
+"""R2 decision verify：事实卡独立重跑、逐项比对、匹配才发布。
 
 口径（``docs/r2-clauseproof-contract.md`` §4/§6/§7）：
 
-* **数值来源**：每坐标从 matter 的 ``facts`` 重建 subject（只有 ``year`` 变化），
-  主/对照各调用一次 ``income-tax``；decision 的 ``amount`` / ``result`` /
+* **领域分派**：由 matter 两坐标共同的 ``ruleset.pack_id`` 选领域适配器；
+  事实卡 → subject、记录金额、差异/适用性映射全部来自适配器，本模块只做
+  通用比对与发布门；
+* **数值来源**：每坐标从 matter 的 ``facts`` 重建 subject（坐标只改变地区/年度），
+  主/对照各调用一次领域器官；decision 的 ``amount`` / ``result`` /
   ``differences`` / ``applicability`` 只在重算完成后逐项比较时读取，绝不作为
   输入或计算基准；期望判定书由与 assemble 共用的
   :func:`clauseproof.r2.decision.build_decision` 从独立重跑报告生成；
@@ -41,6 +44,7 @@ from clauseproof.r2.decision import (
     build_decision,
     run_coordinates,
 )
+from clauseproof.r2.domains import DomainAdapter, resolve_adapter
 from clauseproof.r2.errors import R2ContractError, R2InputError
 from clauseproof.r2.matter import (
     open_blocking_pending,
@@ -191,12 +195,14 @@ def _require(condition: Any, message: str) -> None:
         raise _Violation(message)
 
 
-def _check_internal(decision: dict, matter: dict, stale: dict) -> None:
+def _check_internal(decision: dict, matter: dict, stale: dict,
+                    adapter: Optional[DomainAdapter] = None) -> None:
     """decision 自身必须自洽的字段；任何一条失败 → 3。
 
-    这里只查“内部一致性”（哈希链、ID、storage、结果结构、记录可对齐）；
-    记录金额与重跑是否一致留给 :func:`_compare`（1，不是 3）。
+    这里只查“内部一致性”（哈希链、ID、storage、结果结构、记录可对齐、记录
+    归属该领域）；记录金额与重跑是否一致留给 :func:`_compare`（1，不是 3）。
     """
+    adapter = adapter or resolve_adapter(matter)
     errors = validate_document("decision", decision)
     if errors:
         raise _Violation("decision schema 违约：%s" % errors[0])
@@ -241,6 +247,9 @@ def _check_internal(decision: dict, matter: dict, stale: dict) -> None:
             _require(isinstance(record, dict) and is_safe_id(
                 record.get("record_key")),
                 "results[%d] record_key 不是 safeId" % index)
+            _require(adapter.owns_record(record.get("organ_record_id")),
+                     "跨域记录：%r 不属于 %s（两域不得混算）"
+                     % (record.get("organ_record_id"), adapter.pack_id))
             keys.append(record["record_key"])
         _require(len(keys) == len(set(keys)),
                  "results[%d] record_key 重复" % index)
@@ -293,29 +302,27 @@ def _check_blocked_decision(decision: dict) -> None:
 # ---------------------------------------------------------------------------
 # 独立重跑与逐项比对（1）
 # ---------------------------------------------------------------------------
-def _expected_records(report, masked: bool) -> List[Tuple[str, str, Optional[str]]]:
+def _expected_records(report, masked: bool,
+                      adapter: Optional[DomainAdapter] = None
+                      ) -> List[Tuple[str, str, Optional[str]]]:
     """重跑得到的 (record_key, verdict, amount)；列表是比对的唯一基准。"""
-    keys = _unique_keys(report)
+    keys = _unique_keys(report, adapter)
     records = []
     for index, finding in enumerate(report.findings):
         if masked:
             records.append((keys[index], "blocked", None))
         else:
             records.append((keys[index], finding.verdict,
-                            _record_amount(finding.rule_id, finding.evidence)))
+                            _record_amount(finding.rule_id, finding.evidence,
+                                           adapter)))
     return records
 
 
-def _result_amount(report) -> str:
-    """坐标年税额：来自本次重跑的 ``tax.result``，不读 decision。"""
-    for finding in report.findings:
-        if finding.rule_id == "tax.result":
-            evidence = finding.evidence if isinstance(finding.evidence, dict) else {}
-            amount = money(evidence.get("annual_tax"))
-            if amount is None:
-                raise R2ContractError("tax.result 缺少可解析的 annual_tax")
-            return amount
-    raise R2ContractError("income-tax 未产出 tax.result，无法复算年税额")
+def _result_amount(report, adapter: Optional[DomainAdapter] = None) -> str:
+    """坐标级金额：来自本次重跑的器官结果，不读 decision。"""
+    if adapter is None:
+        raise R2ContractError("缺少领域适配器，无法确定坐标级金额")
+    return adapter.result_amount(report)
 
 
 def _display(value: Any) -> str:
@@ -588,6 +595,7 @@ def build_verify(matter: dict, decision: dict, identity: dict,
 def verify_and_publish(matter: dict, basis, decision: dict,
                        decision_bytes: bytes, out_dir: str) -> VerifyResult:
     """独立重跑 → 比对 → 先写 staging verify → 仅 0 发布三件套。"""
+    adapter = resolve_adapter(matter)
     identity = _identity(decision, matter)
     computed = content_sha256(decision)
     integrity_matched = identity["decision_sha256"] == computed
@@ -598,19 +606,20 @@ def verify_and_publish(matter: dict, basis, decision: dict,
     if integrity_matched:
         try:
             # 这里只读 ID/哈希/结构与 record_key，不读金额或结论。
-            _check_internal(decision, matter, stale)
+            _check_internal(decision, matter, stale, adapter)
         except _Violation as exc:
             violation = str(exc)
 
-    # 独立重跑：每坐标一次器官调用；subject 只差 year（由 run_coordinates 自证）。
+    # 独立重跑：每坐标一次器官调用；subject 只差坐标字段（由 run_coordinates 自证）。
     reports = run_coordinates(matter, basis)
-    expected = [_expected_records(report, blocking) for report in reports]
-    amounts = [_result_amount(report) for report in reports]
+    expected = [_expected_records(report, blocking, adapter)
+                for report in reports]
+    amounts = [_result_amount(report, adapter) for report in reports]
     verdicts = ["blocked" if blocking else _report_verdict(report)
                 for report in reports]
     # 与 assemble 共用同一纯函数：期望判定书只由 matter + 独立重跑报告生成，
     # 不含 decision 的任何内容；differences / applicability 因此也在核对范围内。
-    expected_decision = build_decision(matter, reports)
+    expected_decision = build_decision(matter, reports, basis)
 
     # decision 的 verdict/amount 从这一行之后才被读取：先查阻断形态，再逐项比对。
     if integrity_matched and violation is None and blocking:

@@ -1,12 +1,15 @@
-# clauseproof · 产品层入口（R2.1b）
+# clauseproof · 产品层入口（R2.2a）
 
 > **状态：R2.1a 已实现 `matter init` / `matter decide` / `decision assemble`；
-> R2.1b 已实现 `decision verify` 与最终发布门。**
+> R2.1b 已实现 `decision verify` 与最终发布门；R2.2a 已增加第二核心域
+> `labor-entitlement`（经济补偿切片）。**
 > 前三命令只写 `<out>/.staging/`；`decision verify` 先写 staging verify，
 > 独立重跑全部 matched 才发布最终三件套，失败不发布、不覆盖旧最终文件。
 >
-> 运行时边界：只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；
-> 不做第二域/地区，不使用 `accepted`/`final` 状态，不发布法律意见。
+> 领域边界（R2.2a）：由两坐标共同的 `ruleset.pack_id` 识别，当前支持
+> `income-tax`（年度册，`region=CN`，2019–2026）与 `labor-entitlement`
+> （地区×年度，本切片只接 `severance`）；混用/未知 → 3。
+> 不使用 `accepted`/`final` 状态，不发布法律意见。
 > 所有样例均为合成契约示例，不构成法律或税务意见，不替代官方审查/申报。
 
 ## 1. 产品定位
@@ -29,10 +32,11 @@
 | `clauseproof list` | ✅ 已实现 | 保留为调试入口 | 22 个器官的 slug/版本/摘要 |
 | `clauseproof check <organ>` | ✅ 已实现 | 保留为单器官调试入口 | 一次一个器官、一个 subject、一个 `Report` |
 | `matter init` | ✅ R2.1a | 保留 | 校验草稿 → `.staging/<matter_id>.matter.json`，计算 `content_sha256`/`storage` |
-| `matter decide` | ✅ R2.1a | 保留 | 事实完整性门 → 主/对照各跑一次 `income-tax`；只输出摘要，不写文件 |
+| `matter decide` | ✅ R2.1a | 保留 | 领域门 + 事实完整性门 → 主/对照各跑一次该域器官；只输出摘要，不写文件 |
 | `decision assemble` | ✅ R2.1a | 保留 | 从 matter + 器官实跑结果组装 contract decision → staging |
 | `decision verify` | ✅ R2.1b | 保留 | 从事实卡独立重跑并逐项比对；matched 才原子发布最终三件套 |
-| R2.0 契约 | ✅ 本阶段交付 | — | 三份 schema + 四份文档 + 一个真实规则差样本门 |
+| 领域适配器 | ✅ R2.2a | 保留 | 按 `pack_id` 分派 `income-tax` / `labor-entitlement`；记录/差异映射按域分离 |
+| R2.0 契约 | ✅ R2.0 交付 | — | 三份 schema + 四份文档 + 一个真实规则差样本门 |
 
 现有 `Report` 仍是单器官账本（`product/organ/organ_version/subject/records/summary`）；
 R2.1a/R2.1b 在 `clauseproof.r2` 增加 matter/decision/verify 装配层，把事实卡适配到
@@ -74,12 +78,36 @@ clauseproof decision verify \
 | `decision assemble` | `status=staged`；2×16 records；16 differences（2 条规则参数差 + 14 条下游金额差）；应纳税额 11880.00 / 9480.00，差 −2400.00 | 0 |
 | `decision verify` | `outcome=matched`；`recompute` 32/32；坐标 11880.00 / 9480.00；发布最终三件套 | 0 |
 
-**当前实现边界（R2.1b）**
+**R2.2a 第二域样例（`samples/r2-labor/`）**
 
-- 只支持 `income-tax` 一个器官、`region=CN`、年度 2019–2026；坐标年度不在注册表 → 2。
-- 事实卡必须含六条具名事实（`FACT-MONTHLY-GROSS`、`FACT-MONTH-COUNT`、
-  `FACT-SPECIAL-DEDUCTION`、`FACT-CHILD-COUNT`、`FACT-CHILD-SHARE`、
-  `FACT-ELDERLY-ONLY-CHILD`）；缺一条 → 2，不默认最新年度。
+```bash
+BASIS=src/clauseproof/packs/labor-entitlement/data/clauses.json
+clauseproof matter init --request samples/r2-labor/matter.labor.json --out .r2-lab --json
+clauseproof matter decide --matter .r2-lab/.staging/M-2026-LAB-001.matter.json \
+  --basis $BASIS --out .r2-lab --json
+clauseproof decision assemble --matter .r2-lab/.staging/M-2026-LAB-001.matter.json \
+  --basis $BASIS --out .r2-lab --json
+clauseproof decision verify --matter .r2-lab/.staging/M-2026-LAB-001.matter.json \
+  --basis $BASIS --out .r2-lab --json
+```
+
+| 坐标 | 口径 | 工作年限 | 月均 | 封顶基数 | 经济补偿 |
+|---|---|---:|---:|---:|---:|
+| 上海 310000 / 2026（主） | N+1 | 8.5 | 40000.00 | 37731.00（12577×3） | **360713.50** |
+| 北京 110000 / 2026（对照） | N+1 | 8.5 | 40000.00 | 36348.00（12116×3） | **348958.00** |
+
+差异 `delta = -11755.50`（对照 − 主），原因是社平工资/三倍封顶基数不同
+（1383.00 × 8.5 = 11755.50），不是输入事实被改动。`decision verify` 实测
+`outcome=matched`、`recompute 2/2`、坐标金额 360713.50 / 348958.00，发布三件套。
+细节与边界见 [`docs/r2-labor-slice.md`](r2-labor-slice.md)。
+
+**当前实现边界（R2.2a）**
+
+- 领域由两坐标共同的 `ruleset.pack_id` 识别：`income-tax`（`region=CN`，年度 2019–2026）
+  与 `labor-entitlement`（地区×年度，本切片只接 `severance`）；混用/未知 → 3，
+  不「取第一个坐标的领域」；坐标年度/地区不在注册表 → 2/3，不默认最新年/最近地区。
+- 事实卡必须含该域具名事实（income-tax 6 条；labor 20 条，含入职/解除日期、
+  12 个月工资、解除情形等）；缺一条 → 2，不默认值、不跳过计算。
 - 主坐标 `year/region` 必须与事项时点一致；两坐标相同、坐标非 2 项、未知年度 → 2。
 - `blocking=true & status=open` 的 pending 存在 → `blocked`、聚合码 1；
   所有记录记 `blocked`、不写金额，不给出确定结论。`decision verify` 对合法阻断产物
@@ -98,7 +126,10 @@ clauseproof decision verify \
   三件与 staging 逐字节一致；`mismatched` / `blocked` / `contract_violation`
   只写 staging verify，不发布、不覆盖旧最终文件；失败不删除旧最终文件。
   发布后 `decision.status` 仍为 `staged`，不会出现 `accepted`/`final`。
-- 不做 Markdown/DOCX、不做第二域/地区、不改既有 `list`/`check` 语义。
+- 判定书里只允许出现本域记录（`organ_record_id` 前缀 `tax.` / `labor.` 与领域不符 → 3）；
+  labor 条文库必须覆盖 `LCL-40`（N+1 口径）与 `LCL-47`（差异依据），缺其一 → 2。
+- 不做 Markdown/DOCX、不改既有 `list`/`check` 语义；R2.2b 前不写人读复核手册、
+  不做全量负控矩阵。
 
 ## 3. R2.0 已证明的真实规则差
 

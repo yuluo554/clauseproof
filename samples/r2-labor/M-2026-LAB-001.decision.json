@@ -1,0 +1,477 @@
+{
+  "schema_version": "r2.0",
+  "decision_id": "M-2026-LAB-001-D1",
+  "matter_id": "M-2026-LAB-001",
+  "matter_sha256": "8004fe62bbd0a116d262578b780ac0b57f3e436f13628762232ebeaa95aeb80c",
+  "status": "staged",
+  "coordinates": [
+    {
+      "year": 2026,
+      "region": "310000",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-310000-2026.json",
+        "pack_sha256": "18cfb06d1471e3495118415c17a09b109daa64b0aba4c377e447296d7bb8cf18"
+      }
+    },
+    {
+      "year": 2026,
+      "region": "110000",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-110000-2026.json",
+        "pack_sha256": "2e2e8cc75e4bf3c69b9cebe3ed09e86f33ffdf4fedfdbd1a42207a99a3a005f9"
+      }
+    }
+  ],
+  "facts": [
+    {
+      "fact_id": "FACT-HIRE-DATE",
+      "kind": "date",
+      "value": "2018-03-01",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/hire-date",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-TERMINATE-DATE",
+      "kind": "date",
+      "value": "2026-06-30",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/terminate-date",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-01",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-01",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-02",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-02",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-03",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-03",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-04",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-04",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-05",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-05",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-06",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-06",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-07",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-07",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-08",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-08",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-09",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-09",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-10",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-10",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-11",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-11",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-12",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-12",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WORK-SYSTEM",
+      "kind": "text",
+      "value": "standard",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/work-system",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-SERVICE-YEARS",
+      "kind": "text",
+      "value": "8.5",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/cumulative-service-years",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-CONTRACT-SIGNED",
+      "kind": "boolean",
+      "value": true,
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/contract/signed",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-ANNUAL-LEAVE-TAKEN",
+      "kind": "text",
+      "value": "0",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/leave/annual-leave-taken-days",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-TERMINATION-GROUND",
+      "kind": "text",
+      "value": "employer_unilateral_no_fault",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/termination/ground",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-NOTIFIED-30D",
+      "kind": "boolean",
+      "value": false,
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/termination/notified-30d-in-advance",
+        "retrieved_at": "2026-11-30"
+      }
+    }
+  ],
+  "facts_sha256": "d5e74f0df7b24edd723996e0bb71f205a68eb893b744bdbc34d2a2abfd3ec344",
+  "applicability": {
+    "primary": {
+      "adopted": true,
+      "selection_reason": "事项日期 2026-06-30 落在 2026 年度；事项地区 上海 与主坐标 region 一致；规则包 ruleset-310000-2026.json（2026-10-13）为该地区×年度的随包参数包快照，逐条结论以器官 status 门控为准。"
+    },
+    "contrast": {
+      "adopted": false,
+      "selection_reason": "对照坐标 2026/北京 用于展示同一事实卡在另一地区参数包下的金额差。",
+      "not_adopted_reason": "北京坐标仅作地区对照，不适用于上海事件（事项日期 2026-06-30，事件地区 310000）；规则包 ruleset-110000-2026.json 对本案不适用，该坐标不得用于本案结论。"
+    }
+  },
+  "results": [
+    {
+      "coordinate_index": 0,
+      "coordinate_role": "primary",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-310000-2026.json",
+        "pack_sha256": "18cfb06d1471e3495118415c17a09b109daa64b0aba4c377e447296d7bb8cf18"
+      },
+      "facts_sha256": "d5e74f0df7b24edd723996e0bb71f205a68eb893b744bdbc34d2a2abfd3ec344",
+      "verdict": "pass",
+      "records": [
+        {
+          "record_key": "labor_severance",
+          "organ_record_id": "labor.severance@LCL-40",
+          "verdict": "pass",
+          "message": "经济补偿/赔偿金：口径 N+1，工作年限 8.5 年，金额 360713.50 元",
+          "basis_ref": {
+            "clause_id": "LCL-40",
+            "path": "中华人民共和国劳动合同法 / 第四十条",
+            "version": "2026-10-13",
+            "status": "verified",
+            "quote": "无过失性辞退与代通知金：患病或非因工负伤医疗期满不能从事原工作也不能从事另行安排的工作、不能胜任工作经培训或调岗仍不能胜任、客观情况重大变化致合同无法履行且协商不成等情形，用人单位提前三十日书面通知或额外支付一个月工资后可以解除；未提前三十日通知而额外支付一个月工资的，该一个月工资即代通知金（N+1 中的 +1）"
+          },
+          "calculation": {
+            "formula": "经济补偿 = 封顶后基数 × 工作年限 + 代通知金（上一个月工资）",
+            "substitution": "37731.00 × 8.5 + 40000.00 = 360713.50",
+            "intermediate": [
+              "formula=N+1",
+              "monthly_wage_avg=40000.00",
+              "basis_wage=37731.00",
+              "years_used=8.5",
+              "cap_applied=True",
+              "notice_pay=40000.00"
+            ],
+            "result": "360713.50",
+            "rounding": "ROUND_HALF_UP"
+          },
+          "amount": "360713.50",
+          "evidence": {
+            "module": "severance",
+            "basis_ids": [
+              "LCL-40",
+              "LCL-47"
+            ],
+            "formula": "N+1",
+            "ground": "employer_unilateral_no_fault",
+            "service_years": "8.5",
+            "years_used": "8.5",
+            "monthly_wage_avg": "40000.00",
+            "basis_wage": "37731.00",
+            "cap_applied": true,
+            "min_wage_applied": false,
+            "amount": "360713.50",
+            "steps": [
+              "口径判定：无过失性辞退（第 40 条）且未提前 30 日通知 → 额外支付一个月工资（代通知金）",
+              "工作年限取整：8.5 年",
+              "月工资口径：解除前 12 个月平均应得工资 = 40000.00",
+              "三倍封顶生效：基数取 37731.00 元（社平工资 × 倍数）",
+              "封顶时年限不超过上限：年限取 8.5 年",
+              "经济补偿 = 基数 × 年限；代通知金 = 上一个月工资 40000.00"
+            ]
+          }
+        }
+      ],
+      "summary": {
+        "record_count": 1,
+        "pass_count": 1,
+        "fail_count": 0,
+        "not_applicable_count": 0,
+        "blocked_count": 0
+      }
+    },
+    {
+      "coordinate_index": 1,
+      "coordinate_role": "contrast",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-110000-2026.json",
+        "pack_sha256": "2e2e8cc75e4bf3c69b9cebe3ed09e86f33ffdf4fedfdbd1a42207a99a3a005f9"
+      },
+      "facts_sha256": "d5e74f0df7b24edd723996e0bb71f205a68eb893b744bdbc34d2a2abfd3ec344",
+      "verdict": "pass",
+      "records": [
+        {
+          "record_key": "labor_severance",
+          "organ_record_id": "labor.severance@LCL-40",
+          "verdict": "pass",
+          "message": "经济补偿/赔偿金：口径 N+1，工作年限 8.5 年，金额 348958.00 元",
+          "basis_ref": {
+            "clause_id": "LCL-40",
+            "path": "中华人民共和国劳动合同法 / 第四十条",
+            "version": "2026-10-13",
+            "status": "verified",
+            "quote": "无过失性辞退与代通知金：患病或非因工负伤医疗期满不能从事原工作也不能从事另行安排的工作、不能胜任工作经培训或调岗仍不能胜任、客观情况重大变化致合同无法履行且协商不成等情形，用人单位提前三十日书面通知或额外支付一个月工资后可以解除；未提前三十日通知而额外支付一个月工资的，该一个月工资即代通知金（N+1 中的 +1）"
+          },
+          "calculation": {
+            "formula": "经济补偿 = 封顶后基数 × 工作年限 + 代通知金（上一个月工资）",
+            "substitution": "36348.00 × 8.5 + 40000.00 = 348958.00",
+            "intermediate": [
+              "formula=N+1",
+              "monthly_wage_avg=40000.00",
+              "basis_wage=36348.00",
+              "years_used=8.5",
+              "cap_applied=True",
+              "notice_pay=40000.00"
+            ],
+            "result": "348958.00",
+            "rounding": "ROUND_HALF_UP"
+          },
+          "amount": "348958.00",
+          "evidence": {
+            "module": "severance",
+            "basis_ids": [
+              "LCL-40",
+              "LCL-47"
+            ],
+            "formula": "N+1",
+            "ground": "employer_unilateral_no_fault",
+            "service_years": "8.5",
+            "years_used": "8.5",
+            "monthly_wage_avg": "40000.00",
+            "basis_wage": "36348.00",
+            "cap_applied": true,
+            "min_wage_applied": false,
+            "amount": "348958.00",
+            "steps": [
+              "口径判定：无过失性辞退（第 40 条）且未提前 30 日通知 → 额外支付一个月工资（代通知金）",
+              "工作年限取整：8.5 年",
+              "月工资口径：解除前 12 个月平均应得工资 = 40000.00",
+              "三倍封顶生效：基数取 36348.00 元（社平工资 × 倍数）",
+              "封顶时年限不超过上限：年限取 8.5 年",
+              "经济补偿 = 基数 × 年限；代通知金 = 上一个月工资 40000.00"
+            ]
+          }
+        }
+      ],
+      "summary": {
+        "record_count": 1,
+        "pass_count": 1,
+        "fail_count": 0,
+        "not_applicable_count": 0,
+        "blocked_count": 0
+      }
+    }
+  ],
+  "differences": [
+    {
+      "difference_id": "DIFF-001",
+      "record_key": "labor_severance",
+      "classification": "downstream_amount_changed",
+      "primary": {
+        "verdict": "pass",
+        "amount": "360713.50"
+      },
+      "contrast": {
+        "verdict": "pass",
+        "amount": "348958.00"
+      },
+      "cause": {
+        "kind": "rule_parameter_changed",
+        "explanation": "社平工资三倍封顶基数不同：主坐标封顶基数 37731.00 元、对照坐标封顶基数 36348.00 元（两地社平工资 × 3 倍封顶，非输入事实被改动）；同一事实卡下工作年限 8.5 年不变，经济补偿由 360713.50 元变为 348958.00 元（delta = contrast − primary = -11755.50 元；封顶基数差 -1383.00 × 8.5 年）。",
+        "primary_basis": {
+          "clause_id": "LCL-47",
+          "path": "中华人民共和国劳动合同法 / 第四十七条；规则包 ruleset-310000-2026.json（pack_version=2026-10-13，pack_sha256=18cfb06d1471e3495118415c17a09b109daa64b0aba4c377e447296d7bb8cf18）",
+          "version": "2026-10-13",
+          "status": "verified",
+          "quote": "经济补偿的计算标准（三倍封顶与十二年上限）：经济补偿按劳动者在本单位工作的年限，每满一年支付一个月工资的标准向劳动者支付；六个月以上不满一年的，按一年计算；不满六个月的，向劳动者支付半个月工资的经济补偿；劳动者月工资高于用人单位所在直辖市、设区的市级人民政府公布的本地区上年度职工月平均工资三倍的，向其支付经济补偿的标准按职工月平均工资三倍的数额支付，支付年限最高不超过十二年；月工资指劳动者在劳动合同解除或者终止前十二个月的平均工资"
+        },
+        "contrast_basis": {
+          "clause_id": "LCL-47",
+          "path": "中华人民共和国劳动合同法 / 第四十七条；规则包 ruleset-110000-2026.json（pack_version=2026-10-13，pack_sha256=2e2e8cc75e4bf3c69b9cebe3ed09e86f33ffdf4fedfdbd1a42207a99a3a005f9）",
+          "version": "2026-10-13",
+          "status": "verified",
+          "quote": "经济补偿的计算标准（三倍封顶与十二年上限）：经济补偿按劳动者在本单位工作的年限，每满一年支付一个月工资的标准向劳动者支付；六个月以上不满一年的，按一年计算；不满六个月的，向劳动者支付半个月工资的经济补偿；劳动者月工资高于用人单位所在直辖市、设区的市级人民政府公布的本地区上年度职工月平均工资三倍的，向其支付经济补偿的标准按职工月平均工资三倍的数额支付，支付年限最高不超过十二年；月工资指劳动者在劳动合同解除或者终止前十二个月的平均工资"
+        }
+      },
+      "delta": "-11755.50"
+    }
+  ],
+  "pending": [],
+  "integrity": {
+    "scope": "artifact_bytes_only",
+    "artifact_sha256": "6f52d835c046332e018cf335fd306a17df7931011c62af3a88eaad186eb3232a",
+    "asserts_correctness": false
+  },
+  "recompute": {
+    "scope": "independent_rerun",
+    "status": "not_run"
+  },
+  "stale": {
+    "is_stale": false,
+    "based_on_matter_sha256": "8004fe62bbd0a116d262578b780ac0b57f3e436f13628762232ebeaa95aeb80c"
+  },
+  "disclaimer": "本判定书为合成契约示例，由确定性规则引擎按事项事实与已核对规则包生成；不构成法律或税务意见，不替代官方申报或审查。",
+  "storage": {
+    "staging_dir": ".staging",
+    "file_name": "M-2026-LAB-001.decision.json"
+  },
+  "content_sha256": "4eb399219f7508604c59fac5f859701a88cce50fedd9c33facb1b95d1b0a5d66"
+}

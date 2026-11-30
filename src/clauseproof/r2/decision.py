@@ -1,8 +1,11 @@
-"""R2.1a decision：主/对照各跑一次 income-tax，组装契约判定书。
+"""R2 decision：主/对照各跑一次领域器官，组装契约判定书。
 
 关键口径：
 
-* 两个坐标各调用一次 ``pack.evaluate(subject, basis)``；两份 subject 只差 ``year``；
+* 领域由两个坐标共同的 ``ruleset.pack_id`` 识别（:mod:`clauseproof.r2.domains`）；
+  记录金额/算式/差异/适用性措辞全部来自领域适配器，本模块只做通用组装；
+* 两个坐标各调用一次 ``pack.evaluate(subject, basis)``；subject 由适配器从同一
+  事实卡构造，坐标只改变地区/年度（income-tax 只改变 year）；
 * 金额来自器官 ``Finding.evidence``，运行时从事实卡重算，不读判定书、不写死常数；
 * decision 只写 ``<out>/.staging/<matter_id>.decision.json``，不发布最终文件；
 * 阻断只看 ``blocking=true & status=open`` 的 pending：有阻断则所有结论记为
@@ -11,7 +14,6 @@
 
 import copy
 import os
-from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -32,33 +34,25 @@ from clauseproof.r2.canon import (
     facts_sha256,
     is_amount_string,
     is_safe_id,
-    money,
     money_delta,
 )
+from clauseproof.r2.domains import DomainAdapter, get_domain, resolve_adapter
 from clauseproof.r2.errors import R2ContractError, R2InputError
 from clauseproof.r2.matter import (
-    assert_same_facts,
+    SUPPORTED_PACK,
     open_blocking_pending,
-    require_income_tax_fact_values,
     safe_path,
-    subject_from_facts,
-    verify_ruleset_identities,
     write_json,
 )
 from clauseproof.r2.schema import validate_document
 
 PRODUCT = "clauseproof"
+#: 兼容常量：R2.1 单域实现时的器官。R2.2a 起由适配器的 ``organ`` 决定。
 ORGAN = "income-tax"
 VERDICTS = (PASS, FAIL, NOT_APPLICABLE, "blocked")
 
 
-def _tax_registry():
-    from importlib import import_module
-
-    return import_module("clauseproof.packs.income-tax.registry")
-
-
-def load_basis(path: Optional[str]) -> Basis:
+def load_basis(path: Optional[str], pack_id: Optional[str] = None) -> Basis:
     """显式条文库：缺省/不可读/结构非法 → 2；版本与规则包快照不符 → 3。"""
     if not path:
         raise R2InputError("缺少 --basis（条文库路径必须显式给出）")
@@ -66,19 +60,24 @@ def load_basis(path: Optional[str]) -> Basis:
         basis = Basis.from_json(path)
     except (OSError, ValueError, ContractError) as exc:
         raise R2InputError("条文库不合法：%s" % exc)
-    snapshot = _tax_registry().PARAMS_VERSION
+    adapter = get_domain(pack_id or SUPPORTED_PACK)
+    snapshot = adapter.basis_version()
     if basis.version != snapshot:
         raise R2ContractError(
             "条文库版本 %r 与规则包快照 %r 不符" % (basis.version, snapshot))
+    adapter.check_basis(basis)
     return basis
 
 
 # ---------------------------------------------------------------------------
-# 器官调用：每个坐标一次，subject 只差 year
+# 器官调用：每个坐标一次，subject 只差坐标字段
 # ---------------------------------------------------------------------------
-def run_coordinate(matter: dict, basis: Basis, coordinate: dict) -> Report:
-    subject = subject_from_facts(matter["facts"], coordinate["year"])
-    pack = get(ORGAN)
+def run_coordinate(matter: dict, basis: Basis, coordinate: dict,
+                   adapter: Optional[DomainAdapter] = None) -> Report:
+    adapter = adapter or resolve_adapter(matter)
+    subject = adapter.build_subject(matter["facts"], coordinate)
+    # 故意走本模块的 ``get``：便于测试替换器官输出（证明金额未写死）。
+    pack = get(adapter.organ)
     findings = tuple(pack.evaluate(subject, basis))
     return Report(
         product=PRODUCT,
@@ -90,12 +89,12 @@ def run_coordinate(matter: dict, basis: Basis, coordinate: dict) -> Report:
 
 
 def run_coordinates(matter: dict, basis: Basis) -> List[Report]:
-    years = (int(matter["coordinates"][0]["year"]),
-             int(matter["coordinates"][1]["year"]))
-    require_income_tax_fact_values(matter["facts"])
-    verify_ruleset_identities(matter["coordinates"])
-    assert_same_facts(matter["facts"], years)
-    return [run_coordinate(matter, basis, coordinate)
+    adapter = resolve_adapter(matter)
+    adapter.require_fact_values(matter["facts"])
+    adapter.verify_identities(matter["coordinates"])
+    adapter.assert_same_facts(matter["facts"], matter["coordinates"])
+    adapter.check_basis(basis)
+    return [run_coordinate(matter, basis, coordinate, adapter)
             for coordinate in matter["coordinates"]]
 
 
@@ -195,119 +194,30 @@ def _basis_ref(finding) -> dict:
     return ref
 
 
-def _record_amount(rule_id: str, evidence: Any) -> Optional[str]:
-    if not isinstance(evidence, dict):
-        return None
-    if rule_id.startswith("tax.claim:"):
-        return money(evidence.get("annual_amount"))
-    if rule_id.startswith("tax.month:"):
-        return money(evidence.get("withholding"))
-    if rule_id in ("tax.result", "tax.settlement"):
-        return money(evidence.get("annual_tax"))
-    return None
+def _record_amount(rule_id: str, evidence: Any,
+                   adapter: Optional[DomainAdapter] = None) -> Optional[str]:
+    adapter = adapter or get_domain(SUPPORTED_PACK)
+    return adapter.record_amount(rule_id, evidence)
 
 
-def _calculation(finding, amount: Optional[str]) -> dict:
-    evidence = finding.evidence if isinstance(finding.evidence, dict) else {}
-    rule_id = finding.rule_id
-    if amount is None:
-        return {
-            "formula": "器官记录（本项无金额）",
-            "substitution": finding.message or "见器官记录",
-            "result": "不适用",
-            "rounding": "none",
-        }
-    if rule_id.startswith("tax.claim:"):
-        monthly = money(evidence.get("monthly_amount")) or "-"
-        months = evidence.get("months_claimed", "-")
-        return {
-            "formula": "年额 = 月额 × 月数",
-            "substitution": "%s × %s = %s" % (monthly, months, amount),
-            "intermediate": [
-                "monthly_amount=%s" % monthly,
-                "months_claimed=%s" % months,
-                "annual_amount=%s" % amount,
-            ],
-            "result": amount,
-            "rounding": "ROUND_HALF_UP",
-        }
-    if rule_id.startswith("tax.month:"):
-        cumulative = money(evidence.get("cumulative_tax")) or "-"
-        before = money(evidence.get("withheld_before")) or "-"
-        return {
-            "formula": "本期应预扣 = 累计应预扣 − 累计已预扣",
-            "substitution": "%s − %s = %s" % (cumulative, before, amount),
-            "intermediate": [
-                "cumulative_taxable=%s" % (money(evidence.get("cumulative_taxable")) or "-"),
-                "rate=%s" % evidence.get("rate", "-"),
-                "quick_deduction=%s" % evidence.get("quick_deduction", "-"),
-                "cumulative_tax=%s" % cumulative,
-                "withheld_before=%s" % before,
-                "withholding=%s" % amount,
-            ],
-            "result": amount,
-            "rounding": "ROUND_HALF_UP",
-        }
-    if rule_id == "tax.settlement":
-        taxable = money(evidence.get("cumulative_taxable_income")) or "-"
-        rate = evidence.get("rate", "-")
-        quick = evidence.get("quick_deduction", "-")
-        return {
-            "formula": "年应纳税额 = 应纳税所得额 × 税率 − 速算扣除数",
-            "substitution": "%s × %s − %s = %s" % (taxable, rate, quick, amount),
-            "intermediate": [
-                "cumulative_taxable_income=%s" % taxable,
-                "rate=%s" % rate,
-                "quick_deduction=%s" % quick,
-                "annual_tax=%s" % amount,
-            ],
-            "result": amount,
-            "rounding": "ROUND_HALF_UP",
-        }
-    if rule_id == "tax.result":
-        withheld = money(evidence.get("withheld_total")) or "-"
-        refund = money(evidence.get("refund_or_owe")) or "-"
-        return {
-            "formula": "应纳税额 = 已预扣合计 + 应退/应补",
-            "substitution": "%s + %s = %s" % (withheld, refund, amount),
-            "intermediate": [
-                "withheld_total=%s" % withheld,
-                "annual_tax=%s" % amount,
-                "refund_or_owe=%s" % refund,
-            ],
-            "result": amount,
-            "rounding": "ROUND_HALF_UP",
-        }
-    return {
-        "formula": "器官记录",
-        "substitution": finding.message or "见器官记录与条款锚点",
-        "result": amount,
-        "rounding": "ROUND_HALF_UP",
-    }
+def _calculation(finding, amount: Optional[str],
+                 adapter: Optional[DomainAdapter] = None) -> dict:
+    adapter = adapter or get_domain(SUPPORTED_PACK)
+    return adapter.calculation(finding, amount)
 
 
 def _record_key(rule_id: str) -> str:
-    characters = []
-    for character in rule_id:
-        if character.isascii() and character.isalnum():
-            characters.append(character.lower())
-        else:
-            characters.append("-")
-    key = "".join(characters).strip("-")
-    while "--" in key:
-        key = key.replace("--", "-")
-    if len(key) > 64:
-        key = key[:64].rstrip("-_.")
-    if not key or not is_safe_id(key):
-        key = "record"
-    return key
+    """兼容 R2.1：income-tax 的 record_key 推导。"""
+    return get_domain(SUPPORTED_PACK).record_key(rule_id)
 
 
-def _unique_keys(report: Report) -> Dict[int, str]:
+def _unique_keys(report: Report, adapter: Optional[DomainAdapter] = None,
+                 ) -> Dict[int, str]:
+    adapter = adapter or get_domain(SUPPORTED_PACK)
     keys: Dict[int, str] = {}
     seen: Dict[str, int] = {}
     for index, finding in enumerate(report.findings):
-        base = _record_key(finding.rule_id)
+        base = adapter.record_key(finding.rule_id)
         key = base
         number = seen.get(base, 0)
         while key in seen:
@@ -318,8 +228,10 @@ def _unique_keys(report: Report) -> Dict[int, str]:
     return keys
 
 
-def _build_records(report: Report, masked: bool) -> List[dict]:
-    keys = _unique_keys(report)
+def _build_records(report: Report, masked: bool,
+                   adapter: Optional[DomainAdapter] = None) -> List[dict]:
+    adapter = adapter or get_domain(SUPPORTED_PACK)
+    keys = _unique_keys(report, adapter)
     records = []
     for index, finding in enumerate(report.findings):
         basis_ref = _basis_ref(finding)
@@ -339,14 +251,14 @@ def _build_records(report: Report, masked: bool) -> List[dict]:
                 },
             })
             continue
-        amount = _record_amount(finding.rule_id, finding.evidence)
+        amount = adapter.record_amount(finding.rule_id, finding.evidence)
         record = {
             "record_key": keys[index],
             "organ_record_id": finding.id,
             "verdict": finding.verdict,
             "message": finding.message or "见器官记录",
             "basis_ref": basis_ref,
-            "calculation": _calculation(finding, amount),
+            "calculation": adapter.calculation(finding, amount),
         }
         if amount is not None:
             record["amount"] = amount
@@ -357,8 +269,9 @@ def _build_records(report: Report, masked: bool) -> List[dict]:
 
 
 def _build_result(report: Report, coordinate: dict, index: int,
-                  facts_digest: str, masked: bool) -> dict:
-    records = _build_records(report, masked)
+                  facts_digest: str, masked: bool,
+                  adapter: Optional[DomainAdapter] = None) -> dict:
+    records = _build_records(report, masked, adapter)
     if not records:
         raise R2ContractError("器官未产出任何记录，不能组装判定书")
     return {
@@ -372,42 +285,12 @@ def _build_result(report: Report, coordinate: dict, index: int,
     }
 
 
-def _classify(primary: dict, contrast: dict, masked: bool) -> Tuple[str, str, str]:
-    if masked:
-        return ("unchanged", "none",
-                "两侧均因 open blocking pending 未出确定结论；不比较金额差。")
-    left = primary.get("amount")
-    right = contrast.get("amount")
-    if left is not None and right is not None:
-        if Decimal(left) == Decimal(right):
-            if primary["verdict"] == contrast["verdict"]:
-                return ("unchanged", "none", "两侧金额与结论一致，无差异。")
-            return ("conclusion_changed", "none",
-                    "两侧金额相同但结论不同：%s → %s。"
-                    % (primary["verdict"], contrast["verdict"]))
-        delta = money_delta(left, right) or "-"
-        if primary["organ_record_id"].startswith("tax.claim:"):
-            primary_evidence = primary.get("evidence") or {}
-            contrast_evidence = contrast.get("evidence") or {}
-            monthly_left = money(primary_evidence.get("monthly_amount")) or left
-            monthly_right = money(contrast_evidence.get("monthly_amount")) or right
-            return (
-                "rule_parameter_changed",
-                "rule_parameter_changed",
-                "专项附加扣除参数在对照坐标发生变化（%s → %s）；"
-                "同一事实卡下年额由 %s 变为 %s，差 %s。"
-                % (monthly_left, monthly_right, left, right, delta),
-            )
-        return (
-            "downstream_amount_changed",
-            "downstream",
-            "该记录是上游扣除参数变化的下游金额结果：同一事实卡在对照坐标下"
-            "由器官重算，%s → %s，差 %s。" % (left, right, delta),
-        )
-    return ("unchanged", "none", "至少一侧无金额，不比较金额差。")
-
-
-def _build_differences(primary: dict, contrast: dict, masked: bool) -> List[dict]:
+def _build_differences(primary: dict, contrast: dict, masked: bool,
+                       adapter: Optional[DomainAdapter] = None,
+                       coordinates: Optional[List[dict]] = None,
+                       basis=None) -> List[dict]:
+    adapter = adapter or get_domain(SUPPORTED_PACK)
+    coordinates = coordinates or []
     primary_records = primary["records"]
     contrast_records = contrast["records"]
     left_keys = [record["record_key"] for record in primary_records]
@@ -418,7 +301,8 @@ def _build_differences(primary: dict, contrast: dict, masked: bool) -> List[dict
     for index, key in enumerate(left_keys):
         left = primary_records[index]
         right = contrast_records[index]
-        classification, cause_kind, explanation = _classify(left, right, masked)
+        classification, cause_kind, explanation = adapter.classify(
+            left, right, masked)
         difference = {
             "difference_id": "DIFF-%03d" % (index + 1),
             "record_key": key,
@@ -428,8 +312,10 @@ def _build_differences(primary: dict, contrast: dict, masked: bool) -> List[dict
             "cause": {
                 "kind": cause_kind,
                 "explanation": explanation,
-                "primary_basis": copy.deepcopy(left["basis_ref"]),
-                "contrast_basis": copy.deepcopy(right["basis_ref"]),
+                "primary_basis": _difference_basis(
+                    adapter, left, coordinates, 0, basis),
+                "contrast_basis": _difference_basis(
+                    adapter, right, coordinates, 1, basis),
             },
         }
         delta = money_delta(left.get("amount"), right.get("amount"))
@@ -437,6 +323,12 @@ def _build_differences(primary: dict, contrast: dict, masked: bool) -> List[dict
             difference["delta"] = delta
         differences.append(difference)
     return differences
+
+
+def _difference_basis(adapter: DomainAdapter, record: dict,
+                      coordinates: List[dict], index: int, basis) -> dict:
+    coordinate = coordinates[index] if index < len(coordinates) else {}
+    return adapter.difference_basis(record, coordinate, basis)
 
 
 def _difference_side(record: dict) -> dict:
@@ -455,34 +347,10 @@ def _decision_id(matter_id: str) -> str:
     return candidate
 
 
-def _applicability(matter: dict) -> dict:
-    event = matter["event"]
-    primary, contrast = matter["coordinates"]
-    return {
-        "primary": {
-            "adopted": True,
-            "selection_reason": (
-                "事项日期 %s 落在 %d 纳税年度；事项地区 %s 与主坐标 region 一致；"
-                "规则包 %s（%s）为事项时点适用的规则包快照，逐条结论以器官"
-                "status 门控为准。"
-                % (event["event_date"], primary["year"], event["region"],
-                   primary["ruleset"]["pack_file"], primary["ruleset"]["pack_version"])
-            ),
-        },
-        "contrast": {
-            "adopted": False,
-            "selection_reason": (
-                "对照坐标 %d/%s 用于展示同一事实卡在另一册规则下的金额与结论差。"
-                % (contrast["year"], contrast["region"])
-            ),
-            "not_adopted_reason": (
-                "事项日期 %s 不属于 %d 纳税年度（或地区不一致），规则包 %s 对本案"
-                "不适用；该坐标仅作对照，不得用于申报。"
-                % (event["event_date"], contrast["year"],
-                   contrast["ruleset"]["pack_file"])
-            ),
-        },
-    }
+def _applicability(matter: dict,
+                   adapter: Optional[DomainAdapter] = None) -> dict:
+    adapter = adapter or get_domain(SUPPORTED_PACK)
+    return adapter.applicability(matter)
 
 
 def _seal(decision: dict) -> dict:
@@ -491,22 +359,25 @@ def _seal(decision: dict) -> dict:
     return decision
 
 
-def build_decision(matter: dict, reports: List[Report]) -> dict:
+def build_decision(matter: dict, reports: List[Report], basis=None) -> dict:
     """由器官报告组装判定书（纯函数）：assemble 与 verify 共用同一实质内容。
 
     verify 从独立重跑得到的 ``reports`` 调用本函数生成期望判定书，再与被核
     decision 逐字段比较；assemble 调用的也是本函数，保证同一输入的判定书字节
-    不变。
+    不变。``basis`` 只用于需要引用**差异条款**的领域（labor-entitlement 的
+    第 47 条），不参与金额计算。
     """
+    adapter = resolve_adapter(matter)
     blocking = open_blocking_pending(matter)
     masked = bool(blocking)
     digest = facts_sha256(matter["facts"])
     results = [
-        _build_result(report, coordinate, index, digest, masked)
+        _build_result(report, coordinate, index, digest, masked, adapter)
         for index, (coordinate, report) in enumerate(
             zip(matter["coordinates"], reports))
     ]
-    differences = _build_differences(results[0], results[1], masked)
+    differences = _build_differences(
+        results[0], results[1], masked, adapter, matter["coordinates"], basis)
     stale_matter = matter.get("stale", {})
     stale = {
         "is_stale": bool(stale_matter.get("is_stale")),
@@ -532,7 +403,7 @@ def build_decision(matter: dict, reports: List[Report]) -> dict:
         "coordinates": copy.deepcopy(matter["coordinates"]),
         "facts": copy.deepcopy(matter["facts"]),
         "facts_sha256": digest,
-        "applicability": _applicability(matter),
+        "applicability": _applicability(matter, adapter),
         "results": results,
         "differences": differences,
         "pending": copy.deepcopy(matter.get("pending", [])),
@@ -556,7 +427,7 @@ def build_decision(matter: dict, reports: List[Report]) -> dict:
 
 def assemble(matter: dict, basis: Basis) -> Tuple[dict, int]:
     reports = run_coordinates(matter, basis)
-    decision = build_decision(matter, reports)
+    decision = build_decision(matter, reports, basis)
     stale = decision["stale"]
     exit_code = EXIT_BLOCKED if (
         decision["status"] == "blocked" or stale["is_stale"]
@@ -583,6 +454,7 @@ def _require(condition: Any, message: str) -> None:
 
 def validate_decision(decision: Any, matter: dict) -> None:
     _require(isinstance(decision, dict), "decision 必须是对象")
+    adapter = resolve_adapter(matter)
     errors = validate_document("decision", decision)
     if errors:
         raise R2ContractError("decision schema 违约：%s" % errors[0])
@@ -648,6 +520,9 @@ def validate_decision(decision: Any, matter: dict) -> None:
         for record in records:
             verdict = record.get("verdict")
             _require(verdict in VERDICTS, "record verdict 非法：%r" % verdict)
+            _require(adapter.owns_record(record.get("organ_record_id")),
+                     "跨域记录：%r 不属于 %s（两域不得混算）"
+                     % (record.get("organ_record_id"), adapter.pack_id))
             basis_ref = record.get("basis_ref") or {}
             if basis_ref.get("status") == "pending":
                 _require(verdict in ("blocked", NOT_APPLICABLE),

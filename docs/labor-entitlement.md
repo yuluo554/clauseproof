@@ -291,3 +291,30 @@ wheel：`clauseproof-0.0.0-py3-none-any.whl`（696006 B，**218 条目**）；
 | `samples/labor-entitlement/case-pending.json` | 同输入改广东 440000（pending） | 门控负控（rc 2） |
 
 > 样例为演示数据，不含真实主体。
+## 8. R2.2a：作为第二核心域接入 R2 事项链路（经济补偿切片）
+
+本器官自 R2.2a 起成为 R2 的第二个领域（`ruleset.pack_id = "labor-entitlement"`）。
+接入方式是**领域适配器**（`src/clauseproof/r2/adapters/labor_entitlement.py`），
+器官内核与 `data/**` 一字未改：
+
+- 坐标：`region`（六位地区码）+ `year`，逐坐标核对 `data/manifest.json` 的
+  `pack_file = ruleset-<region>-<year>.json` / `pack_version` / `pack_sha256`；
+- 事实卡 → subject：`employment`（含 `region_code`、`year`、入职/解除日期、
+  12 个月工资、工时制、年限、书面合同、年休假）+ `termination`（解除情形、
+  是否提前 30 日通知）+ `modules=["severance"]`；事实卡本身不含地区/年度；
+- 记录映射：`labor.severance@LCL-40`（N+1）、`record_key=labor_severance`、
+  金额取 `evidence.amount`；
+- 差异依据：第 47 条（三倍封顶）+ 该坐标规则包身份；
+- status 门控不复制：pending 地区/年度由本器官 `gate` 拒绝（聚合码 2）。
+
+实测（合成样例 `samples/r2-labor/matter.labor.json`，`matter_id=M-2026-LAB-001`）：
+
+| 坐标 | 规则包 | 社平工资/月 | 封顶基数 | 金额 |
+|---|---|---:|---:|---:|
+| 上海 310000 / 2026 | `ruleset-310000-2026.json` | 12577.00 | 37731.00 | 360713.50 |
+| 北京 110000 / 2026 | `ruleset-110000-2026.json` | 12116.00 | 36348.00 | 348958.00 |
+
+`delta = -11755.50`；`decision verify` 实测 `outcome=matched`、`recompute 2/2`。
+切片边界：只接 `severance`（不含 overtime/annual_leave/double_wage）；
+广东（440000）/江苏（320000）仍为 `status=pending`，计算路径一律 2。
+细则见 [`docs/r2-labor-slice.md`](r2-labor-slice.md)。

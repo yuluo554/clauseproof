@@ -42,6 +42,7 @@ from clauseproof.r2.decision import (
 from clauseproof.r2.matter import (
     init_matter as r2_init_matter,
     load_matter as r2_load_matter,
+    pack_id_of as r2_pack_id_of,
 )
 from clauseproof.r2.verify import (
     default_decision_path as r2_default_decision_path,
@@ -212,7 +213,7 @@ def _cmd_matter_init(args) -> int:
 
 def _cmd_matter_decide(args) -> int:
     matter = r2_load_matter(args.matter)
-    basis = r2_load_basis(args.basis)
+    basis = r2_load_basis(args.basis, r2_pack_id_of(matter))
     payload, exit_code = r2_decide(matter, basis)
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -234,7 +235,7 @@ def _cmd_matter_decide(args) -> int:
 
 def _cmd_decision_assemble(args) -> int:
     matter = r2_load_matter(args.matter)
-    basis = r2_load_basis(args.basis)
+    basis = r2_load_basis(args.basis, r2_pack_id_of(matter))
     decision, exit_code = r2_assemble(matter, basis)
     _path = r2_write_decision(decision, args.out)
     verdicts = [result["verdict"] for result in decision["results"]]
@@ -275,7 +276,7 @@ def _cmd_decision_assemble(args) -> int:
 
 def _cmd_decision_verify(args) -> int:
     matter = r2_load_matter(args.matter)
-    basis = r2_load_basis(args.basis)
+    basis = r2_load_basis(args.basis, r2_pack_id_of(matter))
     decision_path = args.decision or r2_default_decision_path(
         args.out, matter["matter_id"])
     decision, decision_bytes = r2_read_decision(decision_path)

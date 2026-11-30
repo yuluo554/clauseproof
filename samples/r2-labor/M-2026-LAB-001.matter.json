@@ -1,0 +1,286 @@
+{
+  "schema_version": "r2.0",
+  "matter_id": "M-2026-LAB-001",
+  "status": "draft",
+  "event": {
+    "event_date": "2026-06-30",
+    "region": "310000"
+  },
+  "questions": [
+    {
+      "question_id": "Q-LAB-REGION",
+      "text": "同一份解除事实，经济补偿/赔偿金应按上海 2026 还是北京 2026 的参数包计算？"
+    }
+  ],
+  "facts": [
+    {
+      "fact_id": "FACT-HIRE-DATE",
+      "kind": "date",
+      "value": "2018-03-01",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/hire-date",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-TERMINATE-DATE",
+      "kind": "date",
+      "value": "2026-06-30",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/terminate-date",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-01",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-01",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-02",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-02",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-03",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-03",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-04",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-04",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-05",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-05",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-06",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-06",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-07",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-07",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-08",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-08",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-09",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-09",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-10",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-10",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-11",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-11",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WAGE-12",
+      "kind": "amount",
+      "value": "40000.00",
+      "unit": "CNY",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-PAYROLL-2026",
+        "locator": "payroll/wage-12",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-WORK-SYSTEM",
+      "kind": "text",
+      "value": "standard",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/work-system",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-SERVICE-YEARS",
+      "kind": "text",
+      "value": "8.5",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/employment/cumulative-service-years",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-CONTRACT-SIGNED",
+      "kind": "boolean",
+      "value": true,
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/contract/signed",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-ANNUAL-LEAVE-TAKEN",
+      "kind": "text",
+      "value": "0",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/leave/annual-leave-taken-days",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-TERMINATION-GROUND",
+      "kind": "text",
+      "value": "employer_unilateral_no_fault",
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/termination/ground",
+        "retrieved_at": "2026-11-30"
+      }
+    },
+    {
+      "fact_id": "FACT-NOTIFIED-30D",
+      "kind": "boolean",
+      "value": false,
+      "source": {
+        "source_type": "user_provided",
+        "ref_id": "SRC-LAB-HR-2026",
+        "locator": "hr/termination/notified-30d-in-advance",
+        "retrieved_at": "2026-11-30"
+      }
+    }
+  ],
+  "coordinates": [
+    {
+      "year": 2026,
+      "region": "310000",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-310000-2026.json",
+        "pack_sha256": "18cfb06d1471e3495118415c17a09b109daa64b0aba4c377e447296d7bb8cf18"
+      }
+    },
+    {
+      "year": 2026,
+      "region": "110000",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-110000-2026.json",
+        "pack_sha256": "2e2e8cc75e4bf3c69b9cebe3ed09e86f33ffdf4fedfdbd1a42207a99a3a005f9"
+      }
+    }
+  ],
+  "pending": [],
+  "provenance": {
+    "synthetic": true,
+    "purpose": "contract-example",
+    "not_legal_advice": true,
+    "not_real_case": true
+  },
+  "stale": {
+    "is_stale": false
+  },
+  "storage": {
+    "staging_dir": ".staging",
+    "file_name": "M-2026-LAB-001.matter.json"
+  },
+  "content_sha256": "8004fe62bbd0a116d262578b780ac0b57f3e436f13628762232ebeaa95aeb80c"
+}

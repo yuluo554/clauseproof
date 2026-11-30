@@ -1,22 +1,27 @@
 # clauseproof R2.0 · 对照样本与判定书契约
 
 > **状态：R2.0 契约已锁定；R2.1a 已实现 `matter init` / `matter decide` /
-> `decision assemble`，R2.1b 已实现 `decision verify` 与最终发布门。**
+> `decision assemble`，R2.1b 已实现 `decision verify` 与最终发布门；
+> R2.2a 已增加第二核心域 `labor-entitlement`（经济补偿切片）。**
 > 本文锁定 `matter` / `decision` / `decision-verify` 三个对象的字段、哈希、文件名、
-> 失败暂存与聚合退出码。R2.1a/R2.1b 只增加运行时与测试，不改本节锁定的字段、负例或聚合码。
+> 失败暂存与聚合退出码。R2.1a/R2.1b 只增加运行时与测试，不改本节锁定的字段、负例或聚合码；
+> R2.2a 只把「单域硬编码」泛化为按 `ruleset.pack_id` 分派的领域适配器，
+> **不改三个对象与三份 schema**。
 > schema 位于 [`docs/schemas/`](schemas/)，R2.0 的实测证据见 [`docs/r2-case-gate.md`](r2-case-gate.md)；
-> R2.1a/R2.1b 的实现边界与命令示例见 [`docs/clauseproof.md`](clauseproof.md)。
+> R2.1a/R2.1b 的实现边界与命令示例见 [`docs/clauseproof.md`](clauseproof.md)；
+> R2.2a 第二域切片见 [`docs/r2-labor-slice.md`](r2-labor-slice.md)。
 
 ## 0. 适用范围
 
-| 项 | R2.0 / R2.1a / R2.1b 口径 |
+| 项 | R2.0 / R2.1a / R2.1b / R2.2a 口径 |
 |---|---|
 | 产品亮点 | 同一事实按事项时点/地区选择规则坐标，并说明主坐标与对照坐标的结论差 |
-| 契约对象 | `matter`、`decision`、`decision-verify` |
+| 契约对象 | `matter`、`decision`、`decision-verify`（三份 schema 自 R2.0 起未改） |
 | schema 版本 | `schema_version = "r2.0"` |
 | 已实现命令 | `list` / `check`（记录级，未改）；R2.1a：`matter init`、`matter decide`、`decision assemble`；R2.1b：`decision verify` |
-| 未实现命令 | 无（verify 已实现；R2.2–R2.4 主线未开始） |
-| 运行时边界 | 只支持 `income-tax`、`region=CN`、年度 2019–2026 与六条具名事实；不做第二域/地区 |
+| 未实现命令 | 无（verify 已实现；R2.2b–R2.4 主线未开始） |
+| 领域（R2.2a） | `income-tax`（年度册；`region=CN`，2019–2026）与 `labor-entitlement`（地区×年度；本切片只接 `severance`） |
+| 领域识别 | 只认 `coordinates[].ruleset.pack_id`：两坐标必须相同且已注册；混用/未知 → 3（不取第一个） |
 | 落盘边界 | `matter init` / `matter decide` / `decision assemble` 只写 `.staging/`；`decision verify` 先写 staging verify，matched 才发布最终三件套 |
 | 判定书状态 | 禁止 `accepted` / `final`；发布后 `decision.status` 仍为 `staged` |
 | 样例 | 合成契约示例，`provenance.synthetic=true`，不是法律意见/真实案件 |
@@ -148,11 +153,11 @@ schema：[`docs/schemas/matter.schema.json`](schemas/matter.schema.json)
 
 | 字段 | 必填 | 规则 |
 |---|---|---|
-| `year` | ✅ | 整数；schema 允许 2019–2100，具体注册表由产品层校验（R2.0 样本 = income-tax 2019–2026） |
-| `region` | ✅ | `CN` 或六位行政区划代码 |
-| `ruleset.pack_id` | ✅ | `safeId` |
+| `year` | ✅ | 整数；schema 允许 2019–2100，具体注册表由产品层校验（income-tax 2019–2026；labor 按地区×年度册登记） |
+| `region` | ✅ | `CN` 或六位行政区划代码（income-tax 只允许 `CN`；labor 只允许已登记地区码） |
+| `ruleset.pack_id` | ✅ | `safeId`；两坐标必须相同且已注册（`income-tax` / `labor-entitlement`） |
 | `ruleset.pack_version` | ✅ | `YYYY-MM-DD`（本条数据核对日期） |
-| `ruleset.pack_file` | ✅ | 文件名（`.json`），不含路径/冒号 |
+| `ruleset.pack_file` | ✅ | 文件名（`.json`），不含路径/冒号；必须与坐标地区×年度（labor）或年度（tax）逐一相符 |
 | `ruleset.pack_sha256` | ✅ | 64 位十六进制；规则包位级身份 |
 
 ## 3. `decision`（复核判定书）
@@ -347,3 +352,67 @@ R2.1a 已实现 `matter init/decide` 与 `decision assemble`；R2.1b 已实现
 `decision verify` 与最终发布门：只有独立重跑 matched 才发布最终三件套，
 判定书状态仍为 `staged`。发布能力不等于真实案件可用；仓内样例仍是合成契约示例，
 不构成法律意见，也不替代官方申报或审查。
+## 11. R2.2a：领域适配器与第二核心域（labor-entitlement）
+
+R2.1 的 matter/decision/verify 是 `income-tax` 单域硬编码。R2.2a 把「领域」抽成
+**适配器**：`src/clauseproof/r2/domains.py`（接口 + 注册表）与
+`src/clauseproof/r2/adapters/{income_tax,labor_entitlement}.py`（两域映射）。
+**三份 schema 与三个契约对象一字未改**；R2.1 的 income-tax 输出逐字节不变。
+
+### 11.1 领域如何识别
+
+- 只看 `coordinates[].ruleset.pack_id`，**不新增 `domain` 字段**；
+- 两个坐标的 `pack_id` 必须相同且已注册（`income-tax` / `labor-entitlement`）；
+  混用 → 3（明确拒绝「取第一个坐标的领域」，不跨域混算）；未知 → 3；
+- 同一 `pack_id` 下，地区/年度由**坐标**提供：`income-tax` 只提供 `year`
+  （`region` 固定 `CN`）；`labor-entitlement` 提供 `region` + `year`。
+  事实卡里不放地区/年度，`facts_sha256` 因此跨坐标一致。
+
+### 11.2 两域共享什么、不共享什么
+
+| 层 | 共享 | 说明 |
+|---|---|---|
+| `matter` / `decision` / `decision-verify` 对象 | ✅ | 字段、哈希链、文件名、staging/发布门、聚合退出码 0/1/2/3 |
+| 输入门结构（日期/地区必填、恰好 2 坐标、坐标不得相同、事实值类型） | ✅ | 取值是否合法由适配器判定 |
+| 事实完整性门 | ❌ | 各域自己的具名事实（income-tax 6 条；labor 20 条） |
+| 规则包身份校验 | ❌ | income-tax 走 `packs/income-tax/data/manifest.json`；labor 走 `packs/labor-entitlement/data/manifest.json` |
+| 事实卡 → 器官 subject | ❌ | 各域 append 坐标字段的方式不同（`year` / `employment.region_code, year`） |
+| 记录金额 / 算式 / 差异分类 / 差异依据 / 适用性措辞 | ❌ | 全部在适配器里，按领域分离 |
+| 专业规则（判定内核） | ❌ | 只在器官 `evaluate(subject, basis)`；r2 层不 import 规则函数 |
+
+记录身份按领域生成：income-tax `rule_id` → `-`（例 `tax-result`，与 R2.1 一致）；
+labor → `_`（例 `labor_severance`）。判定书里出现它域记录
+（`organ_record_id` 前缀不符）→ 契约违约 3。
+
+### 11.3 两个切片（本批）
+
+| 域 | 坐标 | 事实卡 | 记录锚点 | 坐标级金额 |
+|---|---|---|---|---|
+| `income-tax` | `year` 2022 / 2023（`region=CN`） | 6 条（工资/月数/专扣/子女/分摊/独生子女） | `tax.result`（LCL 无关，条款来自个税规则包） | `tax.result.annual_tax` |
+| `labor-entitlement` | `region` 310000 / 110000 × `year` 2026 | 20 条（入职/解除日期、12 个月工资、工时制、年限、书面合同、年休假、解除情形、30 日通知） | `labor.severance@LCL-40`（N+1），`basis_ids` 含 `LCL-40`/`LCL-47` | `labor.severance.amount` |
+
+labor 切片只接 `severance`（`modules=["severance"]`）；`overtime` /
+`annual_leave` / `double_wage` 不在本批。
+
+### 11.4 本批负控（R2.2b 做全量矩阵）
+
+| 编号 | 场景 | 期望 | 实测（`tests/test_r2_labor_slice.py`） |
+|---|---|---|---|
+| A | 两坐标 `pack_id` 混用（tax/labor 任一方向）| 3 | `matter decide` / `matter init` 拒绝；判定书混入它域记录 → verify `contract_violation` 3 |
+| B | pending 地区×年度（440000/2026）作主/对照 | 2 | decide/assemble 2、无 decision；verify 2（不得 matched） |
+| C | labor 条文库删 `LCL-47` | 2 | decide/assemble 2；`basis_ref.status=pending` + `pass` → schema/契约 3 |
+| D | 改 `pack_sha256` / `pack_file` / `pack_version` | 3 | init 与 decide 均 3；坐标 2025 不被“最新年”覆盖 |
+| E | 删 `FACT-TERMINATE-DATE` 或全部 `FACT-WAGE-*` | 2 | decide/assemble 2、无 decision（缺证不默认） |
+| F | income-tax 回归 | 值不变 | 16/16、`11880.00`/`9480.00`/`-2400.00`、32/32 matched，三件套字节与 R2.1 基线一致 |
+| G | 确定性 | 字节一致 | 双跑三件套字节一致；无绝对路径/时间戳 |
+
+### 11.5 边界与非目标
+
+- ❌ 本批不写人读复核手册、不宣称非作者复核（R2.2b）；
+- ❌ 不做 pending/伪条款/跨册的全量负控矩阵（本批只覆盖 A–G 每条至少一项）；
+- ❌ 不新增第二地区/年度默认值：未知年度或未登记地区一律 2/3，不做“取最新年”；
+- ❌ `M0` 类（历史器官）不受影响，`labor-entitlement` 器官内核与 `data/**` 未改；
+- ⚠️ 广东（440000）/江苏（320000）参数包仍为 `status=pending`：可写进 matter 身份，
+  但决定/组装/核验一律被器官 status 门控拦截（2），不得出金额；
+- ⚠️ 样例 `M-2026-LAB-001` 为合成契约示例，不构成法律意见，也不是真实案件：
+  经济补偿数值只用于证明「同一事实 × 两个已核对地区坐标」的契约链路。

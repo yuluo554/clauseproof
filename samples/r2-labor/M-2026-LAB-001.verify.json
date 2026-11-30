@@ -1,0 +1,71 @@
+{
+  "schema_version": "r2.0",
+  "verify_id": "M-2026-LAB-001-V1",
+  "matter_id": "M-2026-LAB-001",
+  "matter_sha256": "8004fe62bbd0a116d262578b780ac0b57f3e436f13628762232ebeaa95aeb80c",
+  "decision_id": "M-2026-LAB-001-D1",
+  "decision_sha256": "4eb399219f7508604c59fac5f859701a88cce50fedd9c33facb1b95d1b0a5d66",
+  "numbers_source": "recomputed_from_matter_facts",
+  "trusted_decision_numbers": false,
+  "integrity": {
+    "scope": "artifact_bytes_only",
+    "decision_sha256_matched": true,
+    "asserts_correctness": false
+  },
+  "recompute": {
+    "mode": "independent_rerun",
+    "status": "matched",
+    "records_compared": 2,
+    "records_matched": 2
+  },
+  "coordinate_results": [
+    {
+      "coordinate_index": 0,
+      "coordinate_role": "primary",
+      "year": 2026,
+      "region": "310000",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-310000-2026.json",
+        "pack_sha256": "18cfb06d1471e3495118415c17a09b109daa64b0aba4c377e447296d7bb8cf18"
+      },
+      "facts_sha256": "d5e74f0df7b24edd723996e0bb71f205a68eb893b744bdbc34d2a2abfd3ec344",
+      "recomputed_result_amount": "360713.50",
+      "recomputed_verdict": "pass",
+      "exit_code": 0,
+      "records_compared": 1,
+      "records_matched": 1
+    },
+    {
+      "coordinate_index": 1,
+      "coordinate_role": "contrast",
+      "year": 2026,
+      "region": "110000",
+      "ruleset": {
+        "pack_id": "labor-entitlement",
+        "pack_version": "2026-10-13",
+        "pack_file": "ruleset-110000-2026.json",
+        "pack_sha256": "2e2e8cc75e4bf3c69b9cebe3ed09e86f33ffdf4fedfdbd1a42207a99a3a005f9"
+      },
+      "facts_sha256": "d5e74f0df7b24edd723996e0bb71f205a68eb893b744bdbc34d2a2abfd3ec344",
+      "recomputed_result_amount": "348958.00",
+      "recomputed_verdict": "pass",
+      "exit_code": 0,
+      "records_compared": 1,
+      "records_matched": 1
+    }
+  ],
+  "exit_code": 0,
+  "outcome": "matched",
+  "stale": {
+    "is_stale": false,
+    "based_on_decision_sha256": "4eb399219f7508604c59fac5f859701a88cce50fedd9c33facb1b95d1b0a5d66"
+  },
+  "storage": {
+    "staging_dir": ".staging",
+    "file_name": "M-2026-LAB-001.verify.json"
+  },
+  "notes": "本回执由 matter 事实卡独立重跑生成；decision 的金额与结论只在重算完成后逐项比对时读取，不作为计算输入。",
+  "content_sha256": "f2bf128979fcd4a72cfcb1bac03d9f63f45cc23eb3ab360fa332dff461f63220"
+}
