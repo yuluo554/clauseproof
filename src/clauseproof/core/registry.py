@@ -1,7 +1,7 @@
-"""器官注册表：一个器官（pack）= 一份声明，不是一个小框架。
+"""注册表机制（不是器官清单）。
 
-器官只允许声明四件事：slug、版本、摘要、输入字段，外加一个 ``evaluate`` 函数。
-slug 全局唯一；重复注册默认报错（防两个器官抢同一入口）。
+本模块只提供 ``Pack`` 类型与注册表读写；**不认识任何器官、不做任何扫描**。
+16 个器官的唯一显式声明集中在 :mod:`clauseproof.packs.registry`。
 """
 
 import re
@@ -12,7 +12,6 @@ from clauseproof.core.basis import Basis
 from clauseproof.core.ledger import Finding
 
 SLUG_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
-ENTRY_POINT_GROUP = "clauseproof.packs"
 
 
 class PackMissing(Exception):
@@ -53,13 +52,17 @@ _REGISTRY = {}
 
 
 def register(pack: Pack, replace: bool = False) -> Pack:
-    """注册一个器官；重复注册默认报错。"""
+    """登记一个器官；重复 slug 默认报错。"""
     if not isinstance(pack, Pack):
         raise ValueError("register 只接受 Pack 实例")
     if pack.slug in _REGISTRY and not replace:
         raise ValueError("器官重复注册：%s" % pack.slug)
     _REGISTRY[pack.slug] = pack
     return pack
+
+
+def contains(slug: str) -> bool:
+    return slug in _REGISTRY
 
 
 def get(slug: str) -> Pack:
@@ -72,30 +75,3 @@ def get(slug: str) -> Pack:
 def all_packs() -> Sequence[Pack]:
     """按 slug 排序返回全部器官（顺序确定，输出可复现）。"""
     return tuple(_REGISTRY[slug] for slug in sorted(_REGISTRY))
-
-
-def load_entry_points(group: str = ENTRY_POINT_GROUP) -> Sequence[Pack]:
-    """从 entry points 加载外部器官（供 pip 安装的器官包使用）。
-
-    3.8 使用 ``pkg_resources``；3.9+ 用 ``importlib.metadata``。
-    """
-    try:  # Python >= 3.9
-        from importlib.metadata import entry_points
-    except ImportError:  # Python 3.8
-        import pkg_resources
-
-        loaded = []
-        for entry in pkg_resources.iter_entry_points(group):
-            pack = entry.load()()
-            loaded.append(register(pack))
-        return tuple(loaded)
-
-    try:
-        entries = entry_points(group=group)
-    except TypeError:  # 3.9 的 entry_points() 不接受 group 关键字
-        entries = entry_points().get(group, [])
-    loaded = []
-    for entry in entries:
-        pack = entry.load()()
-        loaded.append(register(pack))
-    return tuple(loaded)

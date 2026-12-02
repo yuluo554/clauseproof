@@ -104,7 +104,7 @@ clauseproof :: extreme-terms 0.0.1 :: readme-example.json
 | 文件读取 / 编码判定 / stdin | ❌ | 输入层（器官不读文件） |
 | stdout 排版（JSON / 文本两轨） | ❌ | 输出排版属产品层 |
 | LLM 分层判定（语境豁免 / 品类识别 / 改写生成） | ❌ | 不迁：器官零 LLM；`suggestion` 只取词表字段 |
-| Skill 包装（SKILL.md / 安装演练 / 交付三件套） | ❌ | 交付面 |
+| Skill 包装（docs/SKILL.md / 安装演练 / 交付三件套） | ❌ | 交付面 |
 | 真值基准（148 cases exact-match） | ❌ | 产品级基准；判据 2 用 README 示例逐值对账 |
 
 ## 5. 口径差（如实登记）

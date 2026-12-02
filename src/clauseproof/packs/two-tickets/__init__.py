@@ -37,7 +37,6 @@ from clauseproof.core.ledger import (
     ContractError,
     Finding,
 )
-from clauseproof.core.registry import Pack, register
 
 from . import engine, pipeline, registry, rules
 from .errors import TicketError
@@ -239,14 +238,5 @@ def evaluate(subject: Mapping, basis: Basis) -> Iterable[Finding]:
     return evaluate_with_library(subject, basis, None)
 
 
-PACK = register(
-    Pack(
-        slug=SLUG,
-        version=VERSION,
-        summary=SUMMARY,
-        input_fields=INPUT_FIELDS,
-        evaluate=evaluate,
-    )
-)
 
-__all__ = ["SLUG", "VERSION", "PACK", "evaluate", "evaluate_with_library"]
+__all__ = ["SLUG", "VERSION", "evaluate", "evaluate_with_library"]

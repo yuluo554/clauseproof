@@ -22,7 +22,7 @@ from clauseproof.core.ledger import (
     Finding,
     Report,
 )
-from clauseproof.core.registry import Pack, PackMissing, all_packs, get, register
+from clauseproof.core.registry import Pack, PackMissing, all_packs, contains, get, register
 
 __all__ = [
     "Basis",
@@ -35,6 +35,7 @@ __all__ = [
     "Pack",
     "PackMissing",
     "register",
+    "contains",
     "get",
     "all_packs",
     "PASS",

@@ -36,7 +36,6 @@ from clauseproof.core.ledger import (
     ContractError,
     Finding,
 )
-from clauseproof.core.registry import Pack, register
 
 from .engine import (
     DIMENSIONS,
@@ -153,14 +152,5 @@ def evaluate(subject: Mapping, basis: Basis) -> Iterable[Finding]:
     return tuple(records)
 
 
-PACK = register(
-    Pack(
-        slug=SLUG,
-        version=VERSION,
-        summary=SUMMARY,
-        input_fields=INPUT_FIELDS,
-        evaluate=evaluate,
-    )
-)
 
-__all__ = ["SLUG", "VERSION", "PACK", "evaluate", "judge"]
+__all__ = ["SLUG", "VERSION", "evaluate", "judge"]

@@ -1,6 +1,6 @@
 """M4 真值基准门禁：四套件可证伪探活 + 边界类 + 覆盖双登记 + 三件齐备 + kind 双层。
 
-本文件是 M4 的**判定面**（plan/03 §6）。与 M1–M3 的语义门禁同一纪律：
+本文件是 M4 的**判定面**（原规格 §6）。与 M1–M3 的语义门禁同一纪律：
 每条断言都要能"被一个注入的缺陷打红"，且断言本身要自证"扫描面非空"
 （探活可能空转：注入的缺陷没打中任何断言，也是永不红的一种）。
 
@@ -38,7 +38,7 @@ import gen_cases  # noqa: E402
 
 CASES_PATH = os.path.join(SRC, "medreview", "fixtures", "cases.json")
 
-# 形态轴（plan/03 §6.2）：与 manifest 的 benchmark_coverage.form_axes 同源断言对象
+# 形态轴（原规格 §6.2）：与 manifest 的 benchmark_coverage.form_axes 同源断言对象
 FORM_AXES = ("positive", "reverse", "threshold_exact", "near_miss")
 
 
@@ -132,7 +132,7 @@ def test_probe_b1_expectation_tamper_is_caught():
 def test_probe_b2_boundary_semantics_tamper_is_caught():
     """B2（禁止情形）：把 near_miss 用例的期望翻成"该命中" → B2 必未达标。
 
-    打的是**边界语义**（plan/03 §6.4 的"边界语义改 `>`"）：若边界判据形同虚设，
+    打的是**边界语义**（原规格 §6.4 的"边界语义改 `>`"）：若边界判据形同虚设，
     这种篡改就永远不会红。
     """
     payload = _payload()
@@ -162,7 +162,7 @@ def test_probe_b2_boundary_semantics_tamper_is_caught():
 def test_probe_b3_applies_reverse_is_caught():
     """B3（适用域反向）：把"不该命中"翻成"该命中" → B3 必未达标。
 
-    打的是**适用域写反**（plan/03 §6.4）：B3 的判据是"该规则不该命中"，
+    打的是**适用域写反**（原规格 §6.4）：B3 的判据是"该规则不该命中"，
     把 forbid 键搬进 expect 即直接违反该判据。
     """
     payload = _payload()
@@ -238,7 +238,7 @@ def test_every_suite_has_a_probe():
 
 
 # --------------------------------------------------------------------------
-# 卡阈值边界类（plan/03 §6.2）：成对出现，且两侧都被真值库断言
+# 卡阈值边界类（原规格 §6.2）：成对出现，且两侧都被真值库断言
 # --------------------------------------------------------------------------
 def test_boundary_forms_present_and_paired():
     """真值库必须含 threshold_exact 与 near_miss **两侧**，且各自非空。
@@ -313,7 +313,7 @@ def test_boundary_cases_actually_pass_the_engine():
 
 
 # --------------------------------------------------------------------------
-# 覆盖声明双登记（plan/03 §6.3）：manifest ↔ 真值库，且非穷举有数值坐实
+# 覆盖声明双登记（原规格 §6.3）：manifest ↔ 真值库，且非穷举有数值坐实
 # --------------------------------------------------------------------------
 def test_coverage_declaration_is_double_registered():
     """两侧登记必须都在，且形态轴、非穷举声明一致。"""
@@ -391,7 +391,7 @@ def test_data_readme_form_counts_match():
 
 
 # --------------------------------------------------------------------------
-# 真值库三件齐备复核（plan/03 §6.1）
+# 真值库三件齐备复核（原规格 §6.1）
 # --------------------------------------------------------------------------
 def test_truth_library_three_pieces_in_place():
     """三件齐备：① 入库件在位；② 冻结件内置台账一致；③ 生产入口真读冻结件。"""

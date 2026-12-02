@@ -36,7 +36,7 @@ BACKTICK_RE = re.compile(r"`([^`]+)`")
 
 
 def _skill_text():
-    with open(os.path.join(ROOT, "SKILL.md"), "r", encoding="utf-8") as handle:
+    with open(os.path.join(ROOT, "docs", "SKILL.md"), "r", encoding="utf-8") as handle:
         return handle.read()
 
 

@@ -13,8 +13,7 @@
 
 自指规避（发布留档的既定口径）：
   附件 zip 内含仓库文件，故 **zip 自身的 sha256 不写入 zip 内的任何文件**（写入即自指、
-  永不成立）。台账 ``plan/DIST-sha256-M6.txt`` 随**发布后回填提交**落 main 分支；
-  zip 内的本工具与 RELEASE 留档只写"复算规则"，不复录结果值。
+  发布台账由发布流程在仓外留档；zip 内的本工具只写"复算规则"，不复录结果值。
 
 用法：
     py -X utf8 tools/make_release.py --rev v0.1.0 --out <path.zip> [--ledger <path.txt>]

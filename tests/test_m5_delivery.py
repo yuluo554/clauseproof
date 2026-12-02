@@ -29,7 +29,7 @@ MEDICAL_BLOCK_TEXT = "XX医疗美容门诊部（虚构）保证治愈，无效�
 HEALTH_FOOD_TEXT = "本品保健食品可有效降血糖、降血压。"
 NON_MEDICAL_TEXT = "今天天气不错，适合出门散步。"
 
-# 报告必备 8 章节（plan/03 §5.3；与 SKILL.md 的 report-sections 声明同源）
+# 报告必备 8 章节（原规格 §5.3；与 SKILL.md 的 report-sections 声明同源）
 MANDATORY_SECTIONS = ("input_facts", "coverage", "grade", "findings",
                       "input_required", "advisory", "sources", "disclaimer")
 MANDATORY_TITLES = ("一、输入事实", "二、本次评估覆盖", "三、分级结论", "四、逐条命中明细",
@@ -277,19 +277,20 @@ def test_markdown_coverage_rows_separated_from_not_enabled_line():
 
 def test_readme_and_skill_declare_no_drug_recommendation():
     """红线声明门：不做药品推荐（题面 §六.2）须在对外文档明写。"""
-    for path in (os.path.join(ROOT, "README.md"), os.path.join(ROOT, "SKILL.md")):
+    for path in (os.path.join(ROOT, "README.md"),
+                 os.path.join(ROOT, "docs", "SKILL.md")):
         with open(path, "r", encoding="utf-8") as handle:
             text = handle.read()
         assert "药品推荐" in text, "%s 未声明'不做药品推荐'" % os.path.basename(path)
 
 
 def _skill_text():
-    with open(os.path.join(ROOT, "SKILL.md"), "r", encoding="utf-8") as handle:
+    with open(os.path.join(ROOT, "docs", "SKILL.md"), "r", encoding="utf-8") as handle:
         return handle.read()
 
 
 def test_skill_states_determinism_discipline():
-    """确定性纪律须在 SKILL.md 明写（plan/03 §2.2）。"""
+    """确定性纪律须在 SKILL.md 明写（原规格 §2.2）。"""
     text = _skill_text()
     assert "零 LLM" in text or "零LLM" in text, "SKILL.md 未明写'引擎零 LLM 调用'"
     assert "纯本地" in text, "SKILL.md 未明写纯本地"

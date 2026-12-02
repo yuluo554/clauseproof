@@ -240,7 +240,7 @@ def test_check_module_aliases_shared_primitive():
 
 
 def test_category_and_variant_quotes_are_verbatim_in_snapshot():
-    """品类/变相发布条目**逐条挂原文**（plan/05 M2 DoD 的机器可核验形态）。
+    """品类/变相发布条目**逐条挂原文**（原规格 M2 DoD 的机器可核验形态）。
 
     判据：每条 anchor 的 quote 必须逐字出现在对应条文快照里（回读原文校验，
     不只信一个 `located` 布尔）——否则"判定规则逐条挂原文"对品类层是一纸空话。

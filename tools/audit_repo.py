@@ -169,7 +169,7 @@ def _own_names():
     """
     own_clean = os.path.basename(REPO)
     own_local = os.path.basename(os.path.abspath(REPO))
-    for probe in ("README.md", "SKILL.md", "pyproject.toml"):
+    for probe in ("README.md", "docs/SKILL.md", "pyproject.toml"):
         raw = _read_bytes(probe)
         if raw is None:
             continue
@@ -197,7 +197,7 @@ def _own_owner():
 
     返回空串表示推导不出（无 README / 无自指 URL），此时不做任何豁免。
     """
-    for probe in ("README.md", "SKILL.md", "pyproject.toml"):
+    for probe in ("README.md", "docs/SKILL.md", "pyproject.toml"):
         raw = _read_bytes(probe)
         if raw is None:
             continue

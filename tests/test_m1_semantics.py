@@ -339,7 +339,7 @@ def test_proof_file_is_in_item_contract():
 
 
 def test_whitelist_items_are_eight_and_verbatim():
-    """§6 白名单按**实测 8 项**结构化登记（题面写 7 项，勘误见 plan/06 D8）。
+    """§6 白名单按**实测 8 项**结构化登记（题面写 7 项，勘误见 原规格 D8）。
 
     三项断言：① 项数 == 8；② 每项文本逐字出现在 §6 快照中；③ manifest 计数与实算一致。
     """
