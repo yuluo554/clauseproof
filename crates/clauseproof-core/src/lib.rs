@@ -11,6 +11,7 @@ pub mod dec;
 pub mod data;
 pub mod finding;
 pub mod packs;
+pub mod pydec;
 pub mod pyutil;
 
 pub use basis::{Basis, Clause};
