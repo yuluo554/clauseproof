@@ -405,6 +405,19 @@ impl PyDec {
         }
     }
 
+    /// True when the decimal has no fractional digits.
+    pub fn is_integral(&self) -> bool {
+        if self.exp >= 0 {
+            return true;
+        }
+        let k = (-self.exp) as usize;
+        if k >= self.digits.len() {
+            self.digits.iter().all(|&d| d == 0)
+        } else {
+            self.digits[self.digits.len() - k..].iter().all(|&d| d == 0)
+        }
+    }
+
     /// `float(d)` (used by CPython's `%f` formatting of Decimals).
     pub fn to_f64(&self) -> f64 {
         self.to_fixed().parse::<f64>().unwrap_or(0.0)
