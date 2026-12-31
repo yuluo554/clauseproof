@@ -34,22 +34,52 @@ fn all_words() -> &'static Vec<WordEntry> {
     static WORDS: OnceLock<Vec<WordEntry>> = OnceLock::new();
     WORDS.get_or_init(|| {
         let doc = data::json_static("extreme-terms", "wordlists.json");
-        let lists = doc.get("wordlists").and_then(|v| v.as_object()).expect("wordlists");
+        let lists = doc
+            .get("wordlists")
+            .and_then(|v| v.as_object())
+            .expect("wordlists");
         let mut out = Vec::new();
         for name in WORDLIST_FILES {
-            let list = lists.iter().find(|(k, _)| k == name).map(|(_, v)| v).expect("wordlist");
-            let entries = list.get("entries").and_then(|v| v.as_array()).expect("entries");
+            let list = lists
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v)
+                .expect("wordlist");
+            let entries = list
+                .get("entries")
+                .and_then(|v| v.as_array())
+                .expect("entries");
             for e in entries {
                 let anchor = e.get("anchor").expect("anchor");
                 let doc = anchor.get("doc").and_then(|v| v.as_str()).unwrap_or("");
                 let clause = anchor.get("clause").and_then(|v| v.as_str()).unwrap_or("");
                 out.push(WordEntry {
-                    word: e.get("word").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    category: e.get("category").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    risk: e.get("risk").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    suggestion: e.get("suggestion").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    word: e
+                        .get("word")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    category: e
+                        .get("category")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    risk: e
+                        .get("risk")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    suggestion: e
+                        .get("suggestion")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     clause_id: format!("{}:{}", doc, clause),
-                    basis: anchor.get("basis").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    basis: anchor
+                        .get("basis")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                 });
             }
         }
@@ -75,7 +105,10 @@ fn load_entries(basis: &Basis) -> (Vec<WordEntry>, Vec<(String, String)>) {
         let clause = match basis.clause(&entry.clause_id) {
             Some(c) => c,
             None => {
-                inactive.push((entry.word.clone(), format!("锚点条款不在条文库（{}）", entry.clause_id)));
+                inactive.push((
+                    entry.word.clone(),
+                    format!("锚点条款不在条文库（{}）", entry.clause_id),
+                ));
                 continue;
             }
         };
@@ -135,7 +168,14 @@ fn char_prefix(line: &str) -> Vec<usize> {
     v
 }
 
-fn make_hit(entry: &WordEntry, line: &str, col0: usize, line_no: usize, window: usize, char_index: &[usize]) -> Hit {
+fn make_hit(
+    entry: &WordEntry,
+    line: &str,
+    col0: usize,
+    line_no: usize,
+    window: usize,
+    char_index: &[usize],
+) -> Hit {
     let chars = char_index.len() - 1;
     let start = col0.saturating_sub(window);
     let wchars = entry.word.chars().count();
@@ -185,8 +225,12 @@ fn scan_text(text: &str, active: &[WordEntry], window: usize) -> Vec<Hit> {
         }
     }
     hits.sort_by(|a, b| {
-        (a.line, a.col, a.category.as_str(), a.word.as_str())
-            .cmp(&(b.line, b.col, b.category.as_str(), b.word.as_str()))
+        (a.line, a.col, a.category.as_str(), a.word.as_str()).cmp(&(
+            b.line,
+            b.col,
+            b.category.as_str(),
+            b.word.as_str(),
+        ))
     });
     hits
 }
@@ -235,7 +279,10 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
 
     let mut clause_by_term: BTreeMap<(&str, &str), &str> = BTreeMap::new();
     for entry in &active {
-        clause_by_term.insert((entry.word.as_str(), entry.category.as_str()), entry.clause_id.as_str());
+        clause_by_term.insert(
+            (entry.word.as_str(), entry.category.as_str()),
+            entry.clause_id.as_str(),
+        );
     }
 
     let mut findings: Vec<Finding> = Vec::new();
@@ -245,7 +292,10 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
             .copied()
             .unwrap_or("");
         let anchor: &Clause = basis.anchor(clause_id)?;
-        let rule_id = format!("term:{}:{}:L{}C{}", hit.category, hit.word, hit.line, hit.col);
+        let rule_id = format!(
+            "term:{}:{}:L{}C{}",
+            hit.category, hit.word, hit.line, hit.col
+        );
         let message = format!(
             "命中极限/违禁用语「{}」（类别 {}，风险 {}；上下文：{}）——{}",
             hit.word, hit.category, hit.risk, hit.context, hit.suggestion
@@ -266,7 +316,10 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
             Finding::new(
                 format!("term.inactive:{}", word),
                 NOT_APPLICABLE,
-                format!("词条「{}」未生效（{}）——不进扫描路径，也不静默放宽", word, reason),
+                format!(
+                    "词条「{}」未生效（{}）——不进扫描路径，也不静默放宽",
+                    word, reason
+                ),
                 None,
             )
             .evidence("word", JsonValue::str(word.clone()))
@@ -285,20 +338,43 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
     }
     let mut sorted_risks = risks.clone();
     sorted_risks.sort_by(|a, b| a.0.cmp(&b.0));
-    let risk_counts = JsonValue::obj_owned(risks.iter().map(|(k, v)| (k.clone(), JsonValue::Int(*v))).collect());
-    let risk_text = sorted_risks.iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join("、");
+    let risk_counts = JsonValue::obj_owned(
+        risks
+            .iter()
+            .map(|(k, v)| (k.clone(), JsonValue::Int(*v)))
+            .collect(),
+    );
+    let risk_text = sorted_risks
+        .iter()
+        .map(|(k, v)| format!("{}={}", k, v))
+        .collect::<Vec<_>>()
+        .join("、");
     let message = if !hits.is_empty() {
-        format!("命中 {} 条（生效词条 {} 条；风险分布 {}）", hits.len(), active.len(), risk_text)
+        format!(
+            "命中 {} 条（生效词条 {} 条；风险分布 {}）",
+            hits.len(),
+            active.len(),
+            risk_text
+        )
     } else {
-        format!("未命中（生效词条 {} 条；未生效 {} 条）", active.len(), inactive.len())
+        format!(
+            "未命中（生效词条 {} 条；未生效 {} 条）",
+            active.len(),
+            inactive.len()
+        )
     };
     let anchor = basis.anchor(CLAUSE_WORDLIST)?;
     findings.push(
-        Finding::new("scan.result", if hits.is_empty() { PASS } else { FAIL }, message, Some(anchor))
-            .evidence("hits", JsonValue::Int(hits.len() as i64))
-            .evidence("active", JsonValue::Int(active.len() as i64))
-            .evidence("inactive", JsonValue::Int(inactive.len() as i64))
-            .evidence("risk_counts", risk_counts),
+        Finding::new(
+            "scan.result",
+            if hits.is_empty() { PASS } else { FAIL },
+            message,
+            Some(anchor),
+        )
+        .evidence("hits", JsonValue::Int(hits.len() as i64))
+        .evidence("active", JsonValue::Int(active.len() as i64))
+        .evidence("inactive", JsonValue::Int(inactive.len() as i64))
+        .evidence("risk_counts", risk_counts),
     );
     to_records(findings)
 }

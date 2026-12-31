@@ -20,8 +20,10 @@ pub fn file(organ: &str, name: &str) -> Option<&'static str> {
 
 /// Parse one frozen pack file on every call (fresh `JsonValue`).
 pub fn json(organ: &str, name: &str) -> JsonValue {
-    let text = file(organ, name).unwrap_or_else(|| panic!("missing embedded pack data {}/{}", organ, name));
-    organ_core::json::parse(text).unwrap_or_else(|e| panic!("invalid embedded json {}/{}: {}", organ, name, e))
+    let text = file(organ, name)
+        .unwrap_or_else(|| panic!("missing embedded pack data {}/{}", organ, name));
+    organ_core::json::parse(text)
+        .unwrap_or_else(|e| panic!("invalid embedded json {}/{}: {}", organ, name, e))
 }
 
 /// Parse one frozen pack file once and return a process-wide shared reference.

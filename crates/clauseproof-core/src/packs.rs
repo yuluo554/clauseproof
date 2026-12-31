@@ -26,7 +26,12 @@ impl PackMeta {
             ("summary", JsonValue::str(self.summary.clone())),
             (
                 "input_fields",
-                JsonValue::Array(self.input_fields.iter().map(|f| JsonValue::str(f.clone())).collect()),
+                JsonValue::Array(
+                    self.input_fields
+                        .iter()
+                        .map(|f| JsonValue::str(f.clone()))
+                        .collect(),
+                ),
             ),
         ])
     }
@@ -43,13 +48,29 @@ pub fn metadata() -> &'static Vec<PackMeta> {
             .expect("packs.json array")
             .iter()
             .map(|item| PackMeta {
-                slug: item.get("slug").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                version: item.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                summary: item.get("summary").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                slug: item
+                    .get("slug")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                version: item
+                    .get("version")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                summary: item
+                    .get("summary")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
                 input_fields: item
                     .get("input_fields")
                     .and_then(|v| v.as_array())
-                    .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
                     .unwrap_or_default(),
             })
             .collect()
@@ -72,7 +93,9 @@ impl Registry {
     pub fn new(resolver: fn(&str) -> Option<EvaluateFn>) -> Registry {
         let mut packs = BTreeMap::new();
         for meta in metadata() {
-            let Some(evaluate) = resolver(&meta.slug) else { continue };
+            let Some(evaluate) = resolver(&meta.slug) else {
+                continue;
+            };
             packs.insert(
                 meta.slug.clone(),
                 Pack {
@@ -88,7 +111,9 @@ impl Registry {
     }
 
     pub fn get(&self, slug: &str) -> Result<&Pack, OrganError> {
-        self.packs.get(slug).ok_or_else(|| OrganError::pack_missing(format!("未注册的器官：{}", slug)))
+        self.packs
+            .get(slug)
+            .ok_or_else(|| OrganError::pack_missing(format!("未注册的器官：{}", slug)))
     }
 
     pub fn all(&self) -> Vec<&Pack> {
@@ -118,7 +143,12 @@ impl Registry {
                         ("summary", JsonValue::str(p.summary.clone())),
                         (
                             "input_fields",
-                            JsonValue::Array(p.input_fields.iter().map(|f| JsonValue::str(f.clone())).collect()),
+                            JsonValue::Array(
+                                p.input_fields
+                                    .iter()
+                                    .map(|f| JsonValue::str(f.clone()))
+                                    .collect(),
+                            ),
                         ),
                     ])
                 })
@@ -130,6 +160,9 @@ impl Registry {
         if self.packs.is_empty() {
             return vec!["（未注册任何器官）".to_string()];
         }
-        self.all().iter().map(|p| format!("{:<28} {:<10} {}", p.slug, p.version, p.summary)).collect()
+        self.all()
+            .iter()
+            .map(|p| format!("{:<28} {:<10} {}", p.slug, p.version, p.summary))
+            .collect()
     }
 }

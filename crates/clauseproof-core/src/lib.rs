@@ -7,8 +7,8 @@
 //! * [`pyutil`]  — Python-compatible small helpers shared by organs
 
 pub mod basis;
-pub mod dec;
 pub mod data;
+pub mod dec;
 pub mod finding;
 pub mod packs;
 pub mod pydec;

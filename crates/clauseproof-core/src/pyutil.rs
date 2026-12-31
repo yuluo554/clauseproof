@@ -27,7 +27,10 @@ pub fn or_str(value: Option<&JsonValue>, default: &str) -> String {
 
 /// `isinstance(value, (int, float))` in Python (bool is excluded!).
 pub fn is_number(v: &JsonValue) -> bool {
-    matches!(v, JsonValue::Int(_) | JsonValue::BigInt(_) | JsonValue::Float(_))
+    matches!(
+        v,
+        JsonValue::Int(_) | JsonValue::BigInt(_) | JsonValue::Float(_)
+    )
 }
 
 /// `isinstance(value, int) and not isinstance(value, bool)` in Python.
@@ -70,7 +73,17 @@ pub fn splitlines(s: &str) -> Vec<&str> {
     while i < bytes.len() {
         let c = s[i..].chars().next().unwrap();
         let clen = c.len_utf8();
-        let is_break = matches!(c, '\n' | '\r' | '\u{0b}' | '\u{0c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{2028}' | '\u{2029}');
+        let is_break = matches!(
+            c,
+            '\n' | '\r'
+                | '\u{0b}'
+                | '\u{0c}'
+                | '\u{1c}'
+                | '\u{1d}'
+                | '\u{1e}'
+                | '\u{2028}'
+                | '\u{2029}'
+        );
         if is_break {
             out.push(&s[start..i]);
             if c == '\r' && bytes.get(i + 1) == Some(&b'\n') {

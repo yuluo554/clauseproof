@@ -1,7 +1,8 @@
 //! R2 decision: per-coordinate organ runs, contract decision assembly (port of r2/decision.py).
 
 use crate::canon::{
-    artifact_sha256, content_sha256, facts_sha256, is_amount_string, is_safe_id, is_safe_id_str, money_delta,
+    artifact_sha256, content_sha256, facts_sha256, is_amount_string, is_safe_id, is_safe_id_str,
+    money_delta,
 };
 use crate::domains::{resolve_adapter, shared_pack_id, Domain};
 use crate::matter::{open_blocking_pending, safe_path, write_json, SUPPORTED_PACK};
@@ -38,7 +39,9 @@ pub fn load_basis(path: Option<&str>, pack_id: Option<&str>) -> Result<Basis, Or
         Err(e) => return Err(r2_input(format!("条文库不合法：{}", e.message))),
     };
     let adapter = match pack_id {
-        Some(pid) if !pid.is_empty() => crate::domains::get_domain(Some(&JsonValue::str(pid.to_string())))?,
+        Some(pid) if !pid.is_empty() => {
+            crate::domains::get_domain(Some(&JsonValue::str(pid.to_string())))?
+        }
         _ => crate::domains::get_domain(Some(&JsonValue::str(SUPPORTED_PACK.to_string())))?,
     };
     let snapshot = adapter.basis_version();
@@ -53,8 +56,17 @@ pub fn load_basis(path: Option<&str>, pack_id: Option<&str>) -> Result<Basis, Or
     Ok(basis)
 }
 
-pub fn run_coordinate(matter: &JsonValue, basis: &Basis, coordinate: &JsonValue, adapter: Domain) -> Result<Report, OrganError> {
-    let facts = matter.get("facts").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+pub fn run_coordinate(
+    matter: &JsonValue,
+    basis: &Basis,
+    coordinate: &JsonValue,
+    adapter: Domain,
+) -> Result<Report, OrganError> {
+    let facts = matter
+        .get("facts")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     let subject = adapter.build_subject(&facts, coordinate);
     let reg = registry();
     let pack = reg.get(adapter.organ())?;
@@ -63,11 +75,22 @@ pub fn run_coordinate(matter: &JsonValue, basis: &Basis, coordinate: &JsonValue,
     Ok(Report { findings })
 }
 
-pub fn run_coordinates(matter: &JsonValue, basis: &Basis) -> Result<(Domain, Vec<Report>), OrganError> {
+pub fn run_coordinates(
+    matter: &JsonValue,
+    basis: &Basis,
+) -> Result<(Domain, Vec<Report>), OrganError> {
     let adapter = resolve_adapter(matter)?;
-    let facts = matter.get("facts").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let facts = matter
+        .get("facts")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     adapter.require_fact_values(&facts)?;
-    let coords = matter.get("coordinates").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let coords = matter
+        .get("coordinates")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     adapter.verify_identities(&coords)?;
     adapter.assert_same_facts(&facts, &coords)?;
     adapter.check_basis(basis)?;
@@ -105,7 +128,10 @@ fn summary(findings: &[Record], masked: bool) -> JsonValue {
     }
     let pass_count = findings.iter().filter(|f| f.verdict == PASS).count() as i64;
     let fail_count = findings.iter().filter(|f| f.verdict == FAIL).count() as i64;
-    let na_count = findings.iter().filter(|f| f.verdict == NOT_APPLICABLE).count() as i64;
+    let na_count = findings
+        .iter()
+        .filter(|f| f.verdict == NOT_APPLICABLE)
+        .count() as i64;
     JsonValue::obj(vec![
         ("record_count", JsonValue::Int(total)),
         ("pass_count", JsonValue::Int(pass_count)),
@@ -120,32 +146,62 @@ fn applicability(matter: &JsonValue, adapter: Domain) -> JsonValue {
 }
 
 pub fn decide(matter: &JsonValue, basis: &Basis) -> Result<(JsonValue, i32), OrganError> {
-    let (adapter, reports) = run_coordinates(matter, basis)?;
+    let (_adapter, reports) = run_coordinates(matter, basis)?;
     let blocking = open_blocking_pending(matter);
     let masked = !blocking.is_empty();
-    let coords = matter.get("coordinates").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let coords = matter
+        .get("coordinates")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     let mut results: Vec<JsonValue> = Vec::new();
     for (index, (coordinate, report)) in coords.iter().zip(reports.iter()).enumerate() {
         let summ = summary(&report.findings, masked);
-        let verdict = if masked { "blocked".to_string() } else { report_verdict(&report.findings) };
+        let verdict = if masked {
+            "blocked".to_string()
+        } else {
+            report_verdict(&report.findings)
+        };
         results.push(JsonValue::obj(vec![
             ("coordinate_index", JsonValue::Int(index as i64)),
-            ("coordinate_role", JsonValue::str(if index == 0 { "primary" } else { "contrast" })),
-            ("year", coordinate.get("year").cloned().unwrap_or(JsonValue::Null)),
-            ("region", coordinate.get("region").cloned().unwrap_or(JsonValue::Null)),
-            ("record_count", summ.get("record_count").cloned().unwrap_or(JsonValue::Int(0))),
+            (
+                "coordinate_role",
+                JsonValue::str(if index == 0 { "primary" } else { "contrast" }),
+            ),
+            (
+                "year",
+                coordinate.get("year").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "region",
+                coordinate.get("region").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "record_count",
+                summ.get("record_count")
+                    .cloned()
+                    .unwrap_or(JsonValue::Int(0)),
+            ),
             ("summary", summ),
             ("verdict", JsonValue::str(verdict)),
         ]));
     }
     let overall: String = if masked {
         "blocked".to_string()
-    } else if results.iter().any(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(FAIL)) {
+    } else if results
+        .iter()
+        .any(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(FAIL))
+    {
         FAIL.to_string()
-    } else if results.iter().any(|r| r.get("verdict").and_then(|v| v.as_str()) == Some("blocked")) {
+    } else if results
+        .iter()
+        .any(|r| r.get("verdict").and_then(|v| v.as_str()) == Some("blocked"))
+    {
         "blocked".to_string()
     } else if !results.is_empty()
-        && results.iter().all(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(NOT_APPLICABLE))
+        && results
+            .iter()
+            .all(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(NOT_APPLICABLE))
     {
         NOT_APPLICABLE.to_string()
     } else {
@@ -154,17 +210,42 @@ pub fn decide(matter: &JsonValue, basis: &Basis) -> Result<(JsonValue, i32), Org
     let stale = matter
         .get("stale")
         .and_then(|s| s.get("is_stale"))
-        .map_or(false, |v| v.truthy());
-    let exit_code = if masked || overall == FAIL || stale { EXIT_BLOCKED } else { EXIT_OK };
+        .is_some_and(|v| v.truthy());
+    let exit_code = if masked || overall == FAIL || stale {
+        EXIT_BLOCKED
+    } else {
+        EXIT_OK
+    };
     let payload = JsonValue::obj(vec![
         ("schema_version", JsonValue::str("r2.0")),
         ("command", JsonValue::str("matter decide")),
-        ("matter_id", matter.get("matter_id").cloned().unwrap_or(JsonValue::Null)),
-        ("matter_sha256", matter.get("content_sha256").cloned().unwrap_or(JsonValue::Null)),
-        ("event", matter.get("event").cloned().unwrap_or(JsonValue::Null)),
-        ("status", JsonValue::str(if masked { "blocked" } else { "staged" })),
+        (
+            "matter_id",
+            matter.get("matter_id").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "matter_sha256",
+            matter
+                .get("content_sha256")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "event",
+            matter.get("event").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "status",
+            JsonValue::str(if masked { "blocked" } else { "staged" }),
+        ),
         ("coordinates", JsonValue::Array(coords.clone())),
-        ("applicability", applicability(matter, crate::domains::get_domain(Some(&JsonValue::str(SUPPORTED_PACK.to_string())))?)),
+        (
+            "applicability",
+            applicability(
+                matter,
+                crate::domains::get_domain(Some(&JsonValue::str(SUPPORTED_PACK.to_string())))?,
+            ),
+        ),
         ("results", JsonValue::Array(results)),
         ("verdict", JsonValue::str(overall)),
         ("stale", JsonValue::Bool(stale)),
@@ -223,7 +304,11 @@ fn unique_keys(findings: &[Record], adapter: Domain) -> Vec<String> {
     keys
 }
 
-fn build_records(report: &Report, masked: bool, adapter: Domain) -> Result<Vec<JsonValue>, OrganError> {
+fn build_records(
+    report: &Report,
+    masked: bool,
+    adapter: Domain,
+) -> Result<Vec<JsonValue>, OrganError> {
     let keys = unique_keys(&report.findings, adapter);
     let mut records: Vec<JsonValue> = Vec::new();
     for (index, finding) in report.findings.iter().enumerate() {
@@ -235,14 +320,19 @@ fn build_records(report: &Report, masked: bool, adapter: Domain) -> Result<Vec<J
                 ("verdict", JsonValue::str("blocked")),
                 (
                     "message",
-                    JsonValue::str("因 open blocking pending，判定未出确定结论（只保留记录身份与条款锚点）"),
+                    JsonValue::str(
+                        "因 open blocking pending，判定未出确定结论（只保留记录身份与条款锚点）",
+                    ),
                 ),
                 ("basis_ref", bref),
                 (
                     "calculation",
                     JsonValue::obj(vec![
                         ("formula", JsonValue::str("不计算")),
-                        ("substitution", JsonValue::str("阻断 pending：未执行金额比较")),
+                        (
+                            "substitution",
+                            JsonValue::str("阻断 pending：未执行金额比较"),
+                        ),
                         ("result", JsonValue::str("未出确定结论")),
                         ("rounding", JsonValue::str("none")),
                     ]),
@@ -251,12 +341,30 @@ fn build_records(report: &Report, masked: bool, adapter: Domain) -> Result<Vec<J
             continue;
         }
         let amount = adapter.record_amount(&finding.key, &finding.evidence);
-        let message = if finding.message.is_empty() { "见器官记录".to_string() } else { finding.message.clone() };
-        let calc = adapter.calculation(&finding.key, &finding.message, &finding.evidence, amount.as_deref());
+        let message = if finding.message.is_empty() {
+            "见器官记录".to_string()
+        } else {
+            finding.message.clone()
+        };
+        let calc = adapter.calculation(
+            &finding.key,
+            &finding.message,
+            &finding.evidence,
+            amount.as_deref(),
+        );
         let mut pairs: Vec<(String, JsonValue)> = vec![
-            ("record_key".to_string(), JsonValue::str(keys[index].clone())),
-            ("organ_record_id".to_string(), JsonValue::str(finding.id.clone())),
-            ("verdict".to_string(), JsonValue::str(finding.verdict.clone())),
+            (
+                "record_key".to_string(),
+                JsonValue::str(keys[index].clone()),
+            ),
+            (
+                "organ_record_id".to_string(),
+                JsonValue::str(finding.id.clone()),
+            ),
+            (
+                "verdict".to_string(),
+                JsonValue::str(finding.verdict.clone()),
+            ),
             ("message".to_string(), JsonValue::str(message)),
             ("basis_ref".to_string(), bref),
             ("calculation".to_string(), calc),
@@ -264,7 +372,10 @@ fn build_records(report: &Report, masked: bool, adapter: Domain) -> Result<Vec<J
         if let Some(a) = &amount {
             pairs.push(("amount".to_string(), JsonValue::str(a.clone())));
         }
-        pairs.push(("evidence".to_string(), JsonValue::Object(finding.evidence.clone())));
+        pairs.push((
+            "evidence".to_string(),
+            JsonValue::Object(finding.evidence.clone()),
+        ));
         records.push(JsonValue::Object(pairs));
     }
     Ok(records)
@@ -282,11 +393,24 @@ fn build_result(
     if records.is_empty() {
         return Err(r2_contract("器官未产出任何记录，不能组装判定书"));
     }
-    let verdict = if masked { "blocked".to_string() } else { report_verdict(&report.findings) };
+    let verdict = if masked {
+        "blocked".to_string()
+    } else {
+        report_verdict(&report.findings)
+    };
     Ok(JsonValue::obj(vec![
         ("coordinate_index", JsonValue::Int(index as i64)),
-        ("coordinate_role", JsonValue::str(if index == 0 { "primary" } else { "contrast" })),
-        ("ruleset", coordinate.get("ruleset").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "coordinate_role",
+            JsonValue::str(if index == 0 { "primary" } else { "contrast" }),
+        ),
+        (
+            "ruleset",
+            coordinate
+                .get("ruleset")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
         ("facts_sha256", JsonValue::str(digest)),
         ("verdict", JsonValue::str(verdict)),
         ("records", JsonValue::Array(records)),
@@ -315,15 +439,33 @@ fn build_differences(
     coordinates: &[JsonValue],
     basis: Option<&Basis>,
 ) -> Result<Vec<JsonValue>, OrganError> {
-    let primary_records = primary.get("records").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
-    let contrast_records = contrast.get("records").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let primary_records = primary
+        .get("records")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
+    let contrast_records = contrast
+        .get("records")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     let left_keys: Vec<String> = primary_records
         .iter()
-        .map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or("").to_string())
+        .map(|r| {
+            r.get("record_key")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        })
         .collect();
     let right_keys: Vec<String> = contrast_records
         .iter()
-        .map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or("").to_string())
+        .map(|r| {
+            r.get("record_key")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        })
         .collect();
     if left_keys != right_keys {
         return Err(r2_contract("主/对照记录无法按 record_key 对齐"));
@@ -334,14 +476,20 @@ fn build_differences(
         let right = &contrast_records[index];
         let (classification, cause_kind, explanation) = adapter.classify(left, right, masked);
         let basis_at = |idx: usize| -> Result<JsonValue, OrganError> {
-            let coordinate = coordinates.get(idx).cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
+            let coordinate = coordinates
+                .get(idx)
+                .cloned()
+                .unwrap_or_else(|| JsonValue::Object(vec![]));
             let b = basis.ok_or_else(|| r2_contract("差异依据缺失：缺少条文库"))?;
             adapter.difference_basis(if idx == 0 { left } else { right }, &coordinate, b)
         };
         let pb = basis_at(0)?;
         let cb = basis_at(1)?;
         let mut diff_pairs: Vec<(String, JsonValue)> = vec![
-            ("difference_id".to_string(), JsonValue::str(format!("DIFF-{:03}", index + 1))),
+            (
+                "difference_id".to_string(),
+                JsonValue::str(format!("DIFF-{:03}", index + 1)),
+            ),
             ("record_key".to_string(), JsonValue::str(key.clone())),
             ("classification".to_string(), JsonValue::str(classification)),
             ("primary".to_string(), difference_side(left)),
@@ -388,16 +536,26 @@ fn seal(decision: &mut JsonValue) -> Result<(), OrganError> {
     Ok(())
 }
 
-pub fn build_decision(matter: &JsonValue, reports: &[Report], basis: Option<&Basis>) -> Result<JsonValue, OrganError> {
+pub fn build_decision(
+    matter: &JsonValue,
+    reports: &[Report],
+    basis: Option<&Basis>,
+) -> Result<JsonValue, OrganError> {
     let adapter = resolve_adapter(matter)?;
     let blocking = open_blocking_pending(matter);
     let masked = !blocking.is_empty();
     let facts = matter.get("facts").cloned().unwrap_or(JsonValue::Null);
     let digest = facts_sha256(&facts);
-    let coords = matter.get("coordinates").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let coords = matter
+        .get("coordinates")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     let mut results: Vec<JsonValue> = Vec::new();
     for (index, (coordinate, report)) in coords.iter().zip(reports.iter()).enumerate() {
-        results.push(build_result(report, coordinate, index, &digest, masked, adapter)?);
+        results.push(build_result(
+            report, coordinate, index, &digest, masked, adapter,
+        )?);
     }
     if results.len() < 2 {
         return Err(r2_contract("主/对照记录无法按 record_key 对齐"));
@@ -411,11 +569,14 @@ pub fn build_decision(matter: &JsonValue, reports: &[Report], basis: Option<&Bas
     let mut stale_pairs: Vec<(String, JsonValue)> = vec![
         (
             "is_stale".to_string(),
-            JsonValue::Bool(stale_matter.get("is_stale").map_or(false, |v| v.truthy())),
+            JsonValue::Bool(stale_matter.get("is_stale").is_some_and(|v| v.truthy())),
         ),
         (
             "based_on_matter_sha256".to_string(),
-            matter.get("content_sha256").cloned().unwrap_or(JsonValue::Null),
+            matter
+                .get("content_sha256")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
         ),
     ];
     if let Some(reason) = stale_matter.get("reason") {
@@ -429,20 +590,38 @@ pub fn build_decision(matter: &JsonValue, reports: &[Report], basis: Option<&Bas
         .filter(|v| v.truthy())
         .cloned()
         .unwrap_or_else(|| JsonValue::Object(vec![]));
-    let disclaimer = if provenance.get("purpose").and_then(|v| v.as_str()) == Some("contract-example") {
+    let disclaimer = if provenance.get("purpose").and_then(|v| v.as_str())
+        == Some("contract-example")
+    {
         "本判定书为合成契约示例，由确定性规则引擎按事项事实与已核对规则包生成；不构成法律或税务意见，不替代官方申报或审查。"
     } else {
         "本判定书由确定性规则引擎按事项事实与已核对规则包生成；不构成法律或税务意见，不替代官方申报或审查。"
     };
-    let matter_id = matter.get("matter_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let matter_id = matter
+        .get("matter_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     let did = decision_id(&matter_id)?;
-    let pending = matter.get("pending").cloned().unwrap_or_else(|| JsonValue::Array(vec![]));
+    let pending = matter
+        .get("pending")
+        .cloned()
+        .unwrap_or_else(|| JsonValue::Array(vec![]));
     let decision = JsonValue::obj(vec![
         ("schema_version", JsonValue::str("r2.0")),
         ("decision_id", JsonValue::str(did)),
         ("matter_id", JsonValue::str(matter_id.clone())),
-        ("matter_sha256", matter.get("content_sha256").cloned().unwrap_or(JsonValue::Null)),
-        ("status", JsonValue::str(if masked { "blocked" } else { "staged" })),
+        (
+            "matter_sha256",
+            matter
+                .get("content_sha256")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "status",
+            JsonValue::str(if masked { "blocked" } else { "staged" }),
+        ),
         ("coordinates", JsonValue::Array(coords.clone())),
         ("facts", facts.clone()),
         ("facts_sha256", JsonValue::str(digest.clone())),
@@ -471,7 +650,10 @@ pub fn build_decision(matter: &JsonValue, reports: &[Report], basis: Option<&Bas
             "storage",
             JsonValue::obj(vec![
                 ("staging_dir", JsonValue::str(".staging")),
-                ("file_name", JsonValue::str(format!("{}.decision.json", matter_id))),
+                (
+                    "file_name",
+                    JsonValue::str(format!("{}.decision.json", matter_id)),
+                ),
             ]),
         ),
     ]);
@@ -484,13 +666,22 @@ pub fn build_decision(matter: &JsonValue, reports: &[Report], basis: Option<&Bas
 pub fn assemble(matter: &JsonValue, basis: &Basis) -> Result<(JsonValue, i32), OrganError> {
     let (_adapter, reports) = run_coordinates(matter, basis)?;
     let decision = build_decision(matter, &reports, Some(basis))?;
-    let stale = decision.get("stale").map_or(false, |s| s.get("is_stale").map_or(false, |v| v.truthy()));
+    let stale = decision
+        .get("stale")
+        .is_some_and(|s| s.get("is_stale").is_some_and(|v| v.truthy()));
     let any_fail = decision
         .get("results")
         .and_then(|v| v.as_array())
-        .map_or(false, |arr| arr.iter().any(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(FAIL)));
+        .is_some_and(|arr| {
+            arr.iter()
+                .any(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(FAIL))
+        });
     let status_blocked = decision.get("status").and_then(|v| v.as_str()) == Some("blocked");
-    let exit_code = if status_blocked || stale || any_fail { EXIT_BLOCKED } else { EXIT_OK };
+    let exit_code = if status_blocked || stale || any_fail {
+        EXIT_BLOCKED
+    } else {
+        EXIT_OK
+    };
     Ok((decision, exit_code))
 }
 
@@ -504,7 +695,10 @@ pub fn write_decision(decision: &JsonValue, out_dir: &str) -> Result<PathBuf, Or
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    let target = safe_path(&staging.join(&file_name).to_string_lossy(), Some(&staging.to_string_lossy()))?;
+    let target = safe_path(
+        &staging.join(&file_name).to_string_lossy(),
+        Some(&staging.to_string_lossy()),
+    )?;
     write_json(&target, decision, Some(&staging))
 }
 
@@ -530,42 +724,99 @@ pub fn validate_decision(decision: &JsonValue, matter: &JsonValue) -> Result<(),
     if let Some(first) = errors.first() {
         return Err(r2_contract(format!("decision schema 违约：{}", first)));
     }
-    check(decision.get("schema_version").and_then(|v| v.as_str()) == Some("r2.0"), "schema_version 非法")?;
-    check(is_safe_id(decision.get("decision_id")), "decision_id 不是 safeId")?;
-    check(is_safe_id(decision.get("matter_id")), "matter_id 不是 safeId")?;
-    check(decision.get("matter_id") == matter.get("matter_id"), "matter_id 不一致")?;
-    check(decision.get("matter_sha256") == matter.get("content_sha256"), "matter_sha256 不一致")?;
-    let status = decision.get("status").and_then(|v| v.as_str()).unwrap_or("");
-    check(status != "accepted" && status != "final", "decision 不得出现 accepted/final")?;
+    check(
+        decision.get("schema_version").and_then(|v| v.as_str()) == Some("r2.0"),
+        "schema_version 非法",
+    )?;
+    check(
+        is_safe_id(decision.get("decision_id")),
+        "decision_id 不是 safeId",
+    )?;
+    check(
+        is_safe_id(decision.get("matter_id")),
+        "matter_id 不是 safeId",
+    )?;
+    check(
+        decision.get("matter_id") == matter.get("matter_id"),
+        "matter_id 不一致",
+    )?;
+    check(
+        decision.get("matter_sha256") == matter.get("content_sha256"),
+        "matter_sha256 不一致",
+    )?;
+    let status = decision
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    check(
+        status != "accepted" && status != "final",
+        "decision 不得出现 accepted/final",
+    )?;
     check(
         ["draft", "staged", "blocked", "incomplete", "rejected"].contains(&status),
         "status 非法",
     )?;
-    check(decision.get("coordinates") == matter.get("coordinates"), "coordinates 与 matter 不一致")?;
-    check(decision.get("facts") == matter.get("facts"), "decision facts 与 matter 不一致")?;
+    check(
+        decision.get("coordinates") == matter.get("coordinates"),
+        "coordinates 与 matter 不一致",
+    )?;
+    check(
+        decision.get("facts") == matter.get("facts"),
+        "decision facts 与 matter 不一致",
+    )?;
     check(
         decision.get("facts_sha256").and_then(|v| v.as_str())
             == Some(facts_sha256(decision.get("facts").unwrap_or(&JsonValue::Null)).as_str()),
         "facts_sha256 与 facts 不符",
     )?;
-    let app = decision.get("applicability").cloned().unwrap_or(JsonValue::Null);
+    let app = decision
+        .get("applicability")
+        .cloned()
+        .unwrap_or(JsonValue::Null);
     check(app.as_object().is_some(), "applicability 缺失")?;
-    let primary = app.get("primary").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
-    let contrast = app.get("contrast").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
-    check(matches!(primary.get("adopted"), Some(JsonValue::Bool(true))), "primary.adopted 必须为 true")?;
-    check(matches!(contrast.get("adopted"), Some(JsonValue::Bool(false))), "contrast.adopted 必须为 false")?;
-    check(primary.get("selection_reason").map_or(false, |v| v.truthy()), "primary.selection_reason 为空")?;
-    check(!primary.contains_key("not_adopted_reason"), "primary 不得带 not_adopted_reason")?;
-    check(contrast.get("selection_reason").map_or(false, |v| v.truthy()), "contrast.selection_reason 为空")?;
+    let primary = app
+        .get("primary")
+        .cloned()
+        .unwrap_or_else(|| JsonValue::Object(vec![]));
+    let contrast = app
+        .get("contrast")
+        .cloned()
+        .unwrap_or_else(|| JsonValue::Object(vec![]));
     check(
-        contrast.get("not_adopted_reason").map_or(false, |v| v.truthy()),
+        matches!(primary.get("adopted"), Some(JsonValue::Bool(true))),
+        "primary.adopted 必须为 true",
+    )?;
+    check(
+        matches!(contrast.get("adopted"), Some(JsonValue::Bool(false))),
+        "contrast.adopted 必须为 false",
+    )?;
+    check(
+        primary.get("selection_reason").is_some_and(|v| v.truthy()),
+        "primary.selection_reason 为空",
+    )?;
+    check(
+        !primary.contains_key("not_adopted_reason"),
+        "primary 不得带 not_adopted_reason",
+    )?;
+    check(
+        contrast.get("selection_reason").is_some_and(|v| v.truthy()),
+        "contrast.selection_reason 为空",
+    )?;
+    check(
+        contrast
+            .get("not_adopted_reason")
+            .is_some_and(|v| v.truthy()),
         "contrast.not_adopted_reason 为空",
     )?;
     let results = match decision.get("results") {
         Some(JsonValue::Array(items)) if items.len() == 2 => items.clone(),
         _ => return Err(r2_contract("results 必须恰好 2 项")),
     };
-    let coords = decision.get("coordinates").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let coords = decision
+        .get("coordinates")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     for (index, result) in results.iter().enumerate() {
         check(
             result.get("coordinate_index").and_then(|v| v.as_i64()) == Some(index as i64),
@@ -585,17 +836,38 @@ pub fn validate_decision(decision: &JsonValue, matter: &JsonValue) -> Result<(),
             result.get("facts_sha256") == decision.get("facts_sha256"),
             &format!("results[{}].facts_sha256 不一致", index),
         )?;
-        let records = result.get("records").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
-        check(!records.is_empty(), &format!("results[{}] 无 records", index))?;
-        let keys: Vec<&str> = records.iter().map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or("")).collect();
+        let records = result
+            .get("records")
+            .and_then(|v| v.as_array())
+            .map(|a| a.to_vec())
+            .unwrap_or_default();
+        check(
+            !records.is_empty(),
+            &format!("results[{}] 无 records", index),
+        )?;
+        let keys: Vec<&str> = records
+            .iter()
+            .map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or(""))
+            .collect();
         let unique: std::collections::BTreeSet<&str> = keys.iter().cloned().collect();
-        check(keys.len() == unique.len(), &format!("results[{}] record_key 重复", index))?;
-        let summ = result.get("summary").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
+        check(
+            keys.len() == unique.len(),
+            &format!("results[{}] record_key 重复", index),
+        )?;
+        let summ = result
+            .get("summary")
+            .cloned()
+            .unwrap_or_else(|| JsonValue::Object(vec![]));
         check(
             summ.get("record_count").and_then(|v| v.as_i64()) == Some(records.len() as i64),
             &format!("results[{}].summary.record_count 不符", index),
         )?;
-        let count_of = |verdict: &str| records.iter().filter(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(verdict)).count() as i64;
+        let count_of = |verdict: &str| {
+            records
+                .iter()
+                .filter(|r| r.get("verdict").and_then(|v| v.as_str()) == Some(verdict))
+                .count() as i64
+        };
         for (name, value) in [
             ("pass_count", count_of(PASS)),
             ("fail_count", count_of(FAIL)),
@@ -611,7 +883,10 @@ pub fn validate_decision(decision: &JsonValue, matter: &JsonValue) -> Result<(),
             let verdict = record.get("verdict").and_then(|v| v.as_str()).unwrap_or("");
             check(
                 [PASS, FAIL, NOT_APPLICABLE, "blocked"].contains(&verdict),
-                &format!("record verdict 非法：{}", py_repr_string_opt(record.get("verdict"))),
+                &format!(
+                    "record verdict 非法：{}",
+                    py_repr_string_opt(record.get("verdict"))
+                ),
             )?;
             check(
                 adapter.owns_record(record.get("organ_record_id")),
@@ -621,7 +896,10 @@ pub fn validate_decision(decision: &JsonValue, matter: &JsonValue) -> Result<(),
                     adapter.pack_id()
                 ),
             )?;
-            let bref = record.get("basis_ref").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
+            let bref = record
+                .get("basis_ref")
+                .cloned()
+                .unwrap_or_else(|| JsonValue::Object(vec![]));
             if bref.get("status").and_then(|v| v.as_str()) == Some("pending") {
                 check(
                     verdict == "blocked" || verdict == NOT_APPLICABLE,
@@ -647,20 +925,43 @@ pub fn validate_decision(decision: &JsonValue, matter: &JsonValue) -> Result<(),
     let left_keys: Vec<&str> = results[0]
         .get("records")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or("")).collect())
+        .map(|a| {
+            a.iter()
+                .map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or(""))
+                .collect()
+        })
         .unwrap_or_default();
     let right_keys: Vec<&str> = results[1]
         .get("records")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or("")).collect())
+        .map(|a| {
+            a.iter()
+                .map(|r| r.get("record_key").and_then(|v| v.as_str()).unwrap_or(""))
+                .collect()
+        })
         .unwrap_or_default();
     check(left_keys == right_keys, "主/对照 record_key 未对齐")?;
-    let differences = decision.get("differences").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let differences = decision
+        .get("differences")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     check(!differences.is_empty(), "differences 必须非空")?;
-    let primary_records = results[0].get("records").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
-    let contrast_records = results[1].get("records").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let primary_records = results[0]
+        .get("records")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
+    let contrast_records = results[1]
+        .get("records")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     for difference in &differences {
-        let key = difference.get("record_key").and_then(|v| v.as_str()).unwrap_or("");
+        let key = difference
+            .get("record_key")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         let Some(idx) = primary_records
             .iter()
             .position(|r| r.get("record_key").and_then(|v| v.as_str()) == Some(key))
@@ -672,32 +973,57 @@ pub fn validate_decision(decision: &JsonValue, matter: &JsonValue) -> Result<(),
         };
         if let Some(delta) = difference.get("delta") {
             if !delta.is_null() {
-                let expected = money_delta(primary_records[idx].get("amount"), contrast_records[idx].get("amount"));
+                let expected = money_delta(
+                    primary_records[idx].get("amount"),
+                    contrast_records[idx].get("amount"),
+                );
                 check(
                     delta.as_str() == expected.as_deref(),
                     &format!("difference {} delta 算术不符", key),
                 )?;
             }
         }
-        let cause = difference.get("cause").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
-        check(cause.get("explanation").map_or(false, |v| v.truthy()), "difference cause.explanation 为空")?;
-        check(cause.get("primary_basis").map_or(false, |v| v.truthy()), "difference primary_basis 缺失")?;
-        check(cause.get("contrast_basis").map_or(false, |v| v.truthy()), "difference contrast_basis 缺失")?;
+        let cause = difference
+            .get("cause")
+            .cloned()
+            .unwrap_or_else(|| JsonValue::Object(vec![]));
+        check(
+            cause.get("explanation").is_some_and(|v| v.truthy()),
+            "difference cause.explanation 为空",
+        )?;
+        check(
+            cause.get("primary_basis").is_some_and(|v| v.truthy()),
+            "difference primary_basis 缺失",
+        )?;
+        check(
+            cause.get("contrast_basis").is_some_and(|v| v.truthy()),
+            "difference contrast_basis 缺失",
+        )?;
     }
-    let integrity = decision.get("integrity").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
+    let integrity = decision
+        .get("integrity")
+        .cloned()
+        .unwrap_or_else(|| JsonValue::Object(vec![]));
     check(
         integrity.get("scope").and_then(|v| v.as_str()) == Some("artifact_bytes_only"),
         "integrity.scope 必须是 artifact_bytes_only",
     )?;
     check(
-        matches!(integrity.get("asserts_correctness"), Some(JsonValue::Bool(false))),
+        matches!(
+            integrity.get("asserts_correctness"),
+            Some(JsonValue::Bool(false))
+        ),
         "integrity.asserts_correctness 必须为 false",
     )?;
     check(
-        integrity.get("artifact_sha256").and_then(|v| v.as_str()) == Some(artifact_sha256(decision).as_str()),
+        integrity.get("artifact_sha256").and_then(|v| v.as_str())
+            == Some(artifact_sha256(decision).as_str()),
         "artifact_sha256 与工件不符",
     )?;
-    let recompute = decision.get("recompute").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
+    let recompute = decision
+        .get("recompute")
+        .cloned()
+        .unwrap_or_else(|| JsonValue::Object(vec![]));
     check(
         recompute.get("scope").and_then(|v| v.as_str()) == Some("independent_rerun"),
         "recompute.scope 必须是 independent_rerun",
@@ -706,25 +1032,44 @@ pub fn validate_decision(decision: &JsonValue, matter: &JsonValue) -> Result<(),
         recompute.get("status").and_then(|v| v.as_str()) == Some("not_run"),
         "decision.recompute.status 只允许 not_run",
     )?;
-    let stale = decision.get("stale").cloned().unwrap_or_else(|| JsonValue::Object(vec![]));
+    let stale = decision
+        .get("stale")
+        .cloned()
+        .unwrap_or_else(|| JsonValue::Object(vec![]));
     check(
         stale.get("based_on_matter_sha256") == matter.get("content_sha256"),
         "stale.based_on_matter_sha256 未对齐 matter",
     )?;
-    let matter_stale = matter.get("stale").and_then(|s| s.get("is_stale")).map_or(false, |v| v.truthy());
+    let matter_stale = matter
+        .get("stale")
+        .and_then(|s| s.get("is_stale"))
+        .is_some_and(|v| v.truthy());
     check(
-        stale.get("is_stale").map_or(false, |v| v.truthy()) == matter_stale,
+        stale.get("is_stale").is_some_and(|v| v.truthy()) == matter_stale,
         "stale.is_stale 未对齐 matter",
     )?;
-    check(decision.get("disclaimer").map_or(false, |v| v.truthy()), "disclaimer 为空")?;
-    let matter_id = matter.get("matter_id").and_then(|v| v.as_str()).unwrap_or("");
+    check(
+        decision.get("disclaimer").is_some_and(|v| v.truthy()),
+        "disclaimer 为空",
+    )?;
+    let matter_id = matter
+        .get("matter_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let expected_storage = JsonValue::obj(vec![
         ("staging_dir", JsonValue::str(".staging")),
-        ("file_name", JsonValue::str(format!("{}.decision.json", matter_id))),
+        (
+            "file_name",
+            JsonValue::str(format!("{}.decision.json", matter_id)),
+        ),
     ]);
-    check(decision.get("storage") == Some(&expected_storage), "decision.storage 与契约暂存位不符")?;
     check(
-        decision.get("content_sha256").and_then(|v| v.as_str()) == Some(content_sha256(decision).as_str()),
+        decision.get("storage") == Some(&expected_storage),
+        "decision.storage 与契约暂存位不符",
+    )?;
+    check(
+        decision.get("content_sha256").and_then(|v| v.as_str())
+            == Some(content_sha256(decision).as_str()),
         "decision.content_sha256 与内容不符",
     )?;
     let _ = req(true, "");

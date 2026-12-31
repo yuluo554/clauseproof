@@ -35,11 +35,19 @@ impl Finding {
         }
     }
 
-    pub fn pass(rule_id: impl Into<String>, message: impl Into<String>, anchor: &Clause) -> Finding {
+    pub fn pass(
+        rule_id: impl Into<String>,
+        message: impl Into<String>,
+        anchor: &Clause,
+    ) -> Finding {
         Finding::new(rule_id, PASS, message, Some(anchor))
     }
 
-    pub fn fail(rule_id: impl Into<String>, message: impl Into<String>, anchor: &Clause) -> Finding {
+    pub fn fail(
+        rule_id: impl Into<String>,
+        message: impl Into<String>,
+        anchor: &Clause,
+    ) -> Finding {
         Finding::new(rule_id, FAIL, message, Some(anchor))
     }
 
@@ -87,7 +95,12 @@ impl Finding {
                 self.rule_id, self.verdict
             )));
         }
-        let mut rec = Record::new("rule_id", self.rule_id.clone(), self.verdict.clone(), self.message.clone());
+        let mut rec = Record::new(
+            "rule_id",
+            self.rule_id.clone(),
+            self.verdict.clone(),
+            self.message.clone(),
+        );
         match &self.anchor {
             Some(clause) => {
                 rec = rec.with_id(format!("{}@{}", self.rule_id, clause.clause_id));

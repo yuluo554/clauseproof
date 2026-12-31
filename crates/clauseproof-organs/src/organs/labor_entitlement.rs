@@ -20,7 +20,14 @@ const RULE_DOUBLE_WAGE: &str = "labor.double_wage";
 const CLAUSE_GATE: &str = "contract.gate";
 const CLAUSE_MODULE: &str = "contract.module";
 const PENDING_HINT: &str = "参数条目尚未核对（status=pending），按「未挂原文核对不得进入计算路径」纪律拒绝计算。请先按数据台账逐条核对官方原文并置 status=verified。";
-const ALLOWED_KEYS: [&str; 6] = ["employment", "termination", "modules", "preview", "case_id", "note"];
+const ALLOWED_KEYS: [&str; 6] = [
+    "employment",
+    "termination",
+    "modules",
+    "preview",
+    "case_id",
+    "note",
+];
 const MODULES: [&str; 4] = ["severance", "overtime", "annual_leave", "double_wage"];
 const WORK_SYSTEMS: [&str; 3] = ["standard", "comprehensive", "irregular"];
 const TERMINATION_GROUNDS: [&str; 8] = [
@@ -53,7 +60,7 @@ fn get_str_default(v: &JsonValue, key: &str, default: &str) -> String {
 }
 
 fn truthy_opt(v: Option<&JsonValue>) -> bool {
-    v.map_or(false, |x| x.truthy())
+    v.is_some_and(|x| x.truthy())
 }
 
 fn py_int_opt(v: Option<&JsonValue>) -> Option<i64> {
@@ -63,7 +70,11 @@ fn py_int_opt(v: Option<&JsonValue>) -> Option<i64> {
         Some(JsonValue::Int(i)) => Some(*i),
         Some(JsonValue::BigInt(s)) => s.trim().parse::<i64>().ok(),
         Some(JsonValue::Float(f)) => {
-            if f.is_finite() { Some(f.trunc() as i64) } else { None }
+            if f.is_finite() {
+                Some(f.trunc() as i64)
+            } else {
+                None
+            }
         }
         Some(JsonValue::Str(s)) => s.trim().parse::<i64>().ok(),
         _ => None,
@@ -82,7 +93,9 @@ fn to_decimal(value: &JsonValue, field: &str) -> Result<PyDec, String> {
     match value {
         JsonValue::Bool(_) => Err(format!("{}: 布尔值不是合法数值", field)),
         JsonValue::Int(i) => Ok(PyDec::from_i64(*i)),
-        JsonValue::BigInt(s) => PyDec::parse(s).ok_or_else(|| "[<class 'decimal.ConversionSyntax'>]".to_string()),
+        JsonValue::BigInt(s) => {
+            PyDec::parse(s).ok_or_else(|| "[<class 'decimal.ConversionSyntax'>]".to_string())
+        }
         JsonValue::Float(f) => PyDec::parse(&organ_core::json::py_float_repr(*f))
             .ok_or_else(|| "[<class 'decimal.ConversionSyntax'>]".to_string()),
         JsonValue::Str(s) => {
@@ -97,7 +110,8 @@ fn to_decimal(value: &JsonValue, field: &str) -> Result<PyDec, String> {
 }
 
 fn quantize_money(v: &PyDec) -> Result<PyDec, String> {
-    v.quantize_exp(-2, true).ok_or_else(|| "quantize".to_string())
+    v.quantize_exp(-2, true)
+        .ok_or_else(|| "quantize".to_string())
 }
 
 fn qstr(v: &PyDec) -> Result<String, String> {
@@ -126,7 +140,11 @@ fn days_in_month(y: i64, m: u32) -> u32 {
         4 | 6 | 9 | 11 => 30,
         2 => {
             let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-            if leap { 29 } else { 28 }
+            if leap {
+                29
+            } else {
+                28
+            }
         }
         _ => 0,
     }
@@ -195,7 +213,10 @@ fn try_parse_date(text: &str) -> Option<Date> {
         if parts.len() != 3 {
             continue;
         }
-        if parts.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
+        if parts
+            .iter()
+            .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
+        {
             continue;
         }
         if parts[0].len() > 4 || parts[1].len() > 2 || parts[2].len() > 2 {
@@ -227,7 +248,11 @@ fn parse_date(value: Option<&JsonValue>, field_name: &str) -> Result<Date, Strin
                 )
             })
         }
-        Some(v) => Err(format!("{}: 不支持的日期类型 {}", field_name, v.type_name())),
+        Some(v) => Err(format!(
+            "{}: 不支持的日期类型 {}",
+            field_name,
+            v.type_name()
+        )),
         None => Err(format!("{}: 不支持的日期类型 NoneType", field_name)),
     }
 }
@@ -344,7 +369,11 @@ impl Ruleset {
         if self.calendar_list("rest_days").iter().any(|d| d == day) {
             return "rest_day".to_string();
         }
-        if self.calendar_list("adjusted_workdays").iter().any(|d| d == day) {
+        if self
+            .calendar_list("adjusted_workdays")
+            .iter()
+            .any(|d| d == day)
+        {
             return "adjusted_workday".to_string();
         }
         "workday".to_string()
@@ -358,11 +387,21 @@ struct Constants {
 fn walk_constants(prefix: &str, node: &'static JsonValue, out: &mut BTreeMap<String, ParamEntry>) {
     if node.as_object().is_some() {
         if node.get("status").is_some() {
-            out.insert(prefix.to_string(), ParamEntry { path: prefix.to_string(), raw: node });
+            out.insert(
+                prefix.to_string(),
+                ParamEntry {
+                    path: prefix.to_string(),
+                    raw: node,
+                },
+            );
             return;
         }
         for (key, child) in node.as_object().unwrap() {
-            let p = if prefix.is_empty() { key.clone() } else { format!("{}.{}", prefix, key) };
+            let p = if prefix.is_empty() {
+                key.clone()
+            } else {
+                format!("{}.{}", prefix, key)
+            };
             walk_constants(&p, child, out);
         }
     } else if let Some(items) = node.as_array() {
@@ -443,7 +482,7 @@ fn check_source(entry: &ParamEntry, problems: &mut Vec<String>) {
         return;
     };
     for key in REQUIRED_SOURCE_KEYS {
-        if !src.get(key).map_or(false, |v| v.truthy()) {
+        if !src.get(key).is_some_and(|v| v.truthy()) {
             problems.push(format!(
                 "{}: status=verified 但 来源 缺字段 {}",
                 entry.path,
@@ -471,7 +510,11 @@ fn validate_ruleset(ruleset: &Ruleset) -> Result<(), String> {
         problems.push("缺少 params".to_string());
     } else {
         let p = params.unwrap();
-        for name in ["social_avg_wage_monthly", "min_wage_monthly", "holiday_calendar"] {
+        for name in [
+            "social_avg_wage_monthly",
+            "min_wage_monthly",
+            "holiday_calendar",
+        ] {
             if p.get(name).is_none() {
                 problems.push(format!("params 缺少必需条目 {}", quote(name)));
             }
@@ -480,7 +523,10 @@ fn validate_ruleset(ruleset: &Ruleset) -> Result<(), String> {
     if let Some(file) = &ruleset.source_file {
         let base = file.rsplit('/').next().unwrap_or(file);
         match parse_ruleset_filename(base) {
-            None => problems.push(format!("文件名不符合 ruleset-<region>-<year>.json: {}", base)),
+            None => problems.push(format!(
+                "文件名不符合 ruleset-<region>-<year>.json: {}",
+                base
+            )),
             Some((region, year_s)) => {
                 if region != ruleset.region_code() {
                     problems.push(format!(
@@ -529,11 +575,17 @@ fn validate_constants(constants: &Constants) -> Result<(), String> {
             None => false,
         };
         if !basis_ok {
-            problems.push(format!("{}: status=verified 但缺 basis（条款依据）", entry.path));
+            problems.push(format!(
+                "{}: status=verified 但缺 basis（条款依据）",
+                entry.path
+            ));
         }
         let src = entry.source();
-        if !src.get("channel").map_or(false, |v| v.truthy()) {
-            problems.push(format!("{}: status=verified 但缺 source.channel", entry.path));
+        if !src.get("channel").is_some_and(|v| v.truthy()) {
+            problems.push(format!(
+                "{}: status=verified 但缺 source.channel",
+                entry.path
+            ));
         }
     }
     if !problems.is_empty() {
@@ -562,7 +614,10 @@ fn load_ruleset(region_code: &str, year: i64) -> Result<Ruleset, String> {
         ));
     }
     let raw = data::json_static(SLUG, &filename);
-    let ruleset = Ruleset { raw, source_file: Some(filename) };
+    let ruleset = Ruleset {
+        raw,
+        source_file: Some(filename),
+    };
     validate_ruleset(&ruleset)?;
     Ok(ruleset)
 }
@@ -583,7 +638,11 @@ struct EffectiveRuleset<'a> {
 }
 
 impl<'a> EffectiveRuleset<'a> {
-    fn new(ruleset: &'a Ruleset, constants: &'a Constants, allow_pending: bool) -> EffectiveRuleset<'a> {
+    fn new(
+        ruleset: &'a Ruleset,
+        constants: &'a Constants,
+        allow_pending: bool,
+    ) -> EffectiveRuleset<'a> {
         EffectiveRuleset {
             ruleset,
             constants,
@@ -607,9 +666,10 @@ impl<'a> EffectiveRuleset<'a> {
 
     fn param_entry(&self, name: &str) -> Result<&ParamEntry, String> {
         let key = format!("params.{}", name);
-        let entry = self.r_entries.get(&key).ok_or_else(|| {
-            format!("参数包 {} 缺少条目 {}", self.ruleset.coordinate_repr(), key)
-        })?;
+        let entry = self
+            .r_entries
+            .get(&key)
+            .ok_or_else(|| format!("参数包 {} 缺少条目 {}", self.ruleset.coordinate_repr(), key))?;
         self.gate_check(entry, "param")?;
         Ok(entry)
     }
@@ -623,7 +683,10 @@ impl<'a> EffectiveRuleset<'a> {
     }
 
     fn const_entry(&self, path: &str) -> Result<&ParamEntry, String> {
-        let entry = self.c_entries.get(path).ok_or_else(|| format!("常数包缺少条目 {}", path))?;
+        let entry = self
+            .c_entries
+            .get(path)
+            .ok_or_else(|| format!("常数包缺少条目 {}", path))?;
         self.gate_check(entry, "const")?;
         Ok(entry)
     }
@@ -646,12 +709,15 @@ impl<'a> EffectiveRuleset<'a> {
         self.param_dec("min_wage_monthly")
     }
     fn calendar_check(&self) -> Result<(), String> {
-        let entry = self.r_entries.get("params.holiday_calendar").ok_or_else(|| {
-            format!(
-                "参数包 {} 缺少条目 params.holiday_calendar",
-                self.ruleset.coordinate_repr()
-            )
-        })?;
+        let entry = self
+            .r_entries
+            .get("params.holiday_calendar")
+            .ok_or_else(|| {
+                format!(
+                    "参数包 {} 缺少条目 params.holiday_calendar",
+                    self.ruleset.coordinate_repr()
+                )
+            })?;
         self.gate_check(entry, "param")
     }
     fn holiday_day_type(&self, day: &str) -> Result<String, String> {
@@ -878,17 +944,28 @@ impl EmploymentFacts {
                 wages.push(value);
             }
         }
-        let service_years = get_dec_or_zero(raw, "cumulative_service_years", "employment.cumulative_service_years")?;
+        let service_years = get_dec_or_zero(
+            raw,
+            "cumulative_service_years",
+            "employment.cumulative_service_years",
+        )?;
         if service_years.cmp_val(&PyDec::zero()) == Ordering::Less {
             return Err("employment.cumulative_service_years 不得为负".to_string());
         }
-        let taken = get_dec_or_zero(raw, "annual_leave_taken_days", "employment.annual_leave_taken_days")?;
+        let taken = get_dec_or_zero(
+            raw,
+            "annual_leave_taken_days",
+            "employment.annual_leave_taken_days",
+        )?;
         if taken.cmp_val(&PyDec::zero()) == Ordering::Less {
             return Err("employment.annual_leave_taken_days 不得为负".to_string());
         }
         let mut contract_signed_date = None;
         if truthy_opt(raw.get("contract_signed_date")) {
-            contract_signed_date = Some(parse_date(raw.get("contract_signed_date"), "employment.contract_signed_date")?);
+            contract_signed_date = Some(parse_date(
+                raw.get("contract_signed_date"),
+                "employment.contract_signed_date",
+            )?);
         }
         let mut overtime = Vec::new();
         if let Some(JsonValue::Array(items)) = raw.get("overtime").filter(|v| v.truthy()) {
@@ -939,8 +1016,8 @@ impl TerminationFacts {
         Ok(TerminationFacts {
             ground,
             notified_30d_in_advance: notified,
-            employee_fault: raw.get("employee_fault").map_or(false, |v| v.truthy()),
-            mutual_agreement: raw.get("mutual_agreement").map_or(false, |v| v.truthy()),
+            employee_fault: raw.get("employee_fault").is_some_and(|v| v.truthy()),
+            mutual_agreement: raw.get("mutual_agreement").is_some_and(|v| v.truthy()),
         })
     }
 }
@@ -950,16 +1027,26 @@ impl CaseInput {
         if raw.as_object().is_none() {
             return Err("输入应为 JSON 对象".to_string());
         }
-        if !raw.as_object().unwrap().iter().any(|(k, _)| k == "employment") {
+        if !raw
+            .as_object()
+            .unwrap()
+            .iter()
+            .any(|(k, _)| k == "employment")
+        {
             return Err("输入缺少 employment 段".to_string());
         }
         let termination = if truthy_opt(raw.get("termination")) {
-            Some(TerminationFacts::from_dict(raw.get("termination").unwrap())?)
+            Some(TerminationFacts::from_dict(
+                raw.get("termination").unwrap(),
+            )?)
         } else {
             None
         };
         let employment = EmploymentFacts::from_dict(raw.get("employment").unwrap())?;
-        Ok(CaseInput { employment, termination })
+        Ok(CaseInput {
+            employment,
+            termination,
+        })
     }
 }
 
@@ -976,7 +1063,8 @@ fn monthly_average(wages: &[PyDec], ruleset: &EffectiveRuleset) -> Result<PyDec,
     for w in sample {
         sum = sum.add(w);
     }
-    sum.div(&PyDec::from_i64(sample.len() as i64)).ok_or_else(|| "division by zero".to_string())
+    sum.div(&PyDec::from_i64(sample.len() as i64))
+        .ok_or_else(|| "division by zero".to_string())
 }
 
 fn months_and_remainder(start: Date, end: Date) -> Result<(i64, i64), String> {
@@ -1002,7 +1090,9 @@ fn service_years_for_compensation(
         let half = PyDec::parse("0.5").unwrap();
         service_months = service_months.add(&half);
     }
-    let div12 = service_months.div(&PyDec::from_i64(12)).ok_or_else(|| "division".to_string())?;
+    let div12 = service_months
+        .div(&PyDec::from_i64(12))
+        .ok_or_else(|| "division".to_string())?;
     let full_years = PyDec::from_i64(div12.to_i64_floor());
     let rem_months = service_months.sub(&full_years.mul(&PyDec::from_i64(12)));
     let threshold = ruleset.full_year_threshold_months()?;
@@ -1036,7 +1126,9 @@ fn reason_by_ground(ground: &str) -> &'static str {
         "employer_unilateral_no_fault" => "无过失性辞退（第 40 条）",
         "economic_layoff" => "经济性裁员（第 41 条）→ 应支付经济补偿",
         "illegal_termination" => "违法解除（第 48/87 条）→ 支付赔偿金",
-        "contract_expiry_employer_no_renewal" => "合同到期用人单位不续订（第 46 条第 5 项）→ 应支付经济补偿",
+        "contract_expiry_employer_no_renewal" => {
+            "合同到期用人单位不续订（第 46 条第 5 项）→ 应支付经济补偿"
+        }
         "employee_resignation_art38" => "劳动者被迫解除（第 38 条）→ 应支付经济补偿",
         "employee_resignation_voluntary" => "劳动者主动辞职 → 无需支付经济补偿",
         _ => "",
@@ -1068,7 +1160,8 @@ fn determine_formula(termination: &TerminationFacts) -> Result<FormulaDecision, 
         if !termination.notified_30d_in_advance.unwrap_or(false) {
             (
                 "N+1".to_string(),
-                "无过失性辞退（第 40 条）且未提前 30 日通知 → 额外支付一个月工资（代通知金）".to_string(),
+                "无过失性辞退（第 40 条）且未提前 30 日通知 → 额外支付一个月工资（代通知金）"
+                    .to_string(),
             )
         } else {
             (
@@ -1083,7 +1176,12 @@ fn determine_formula(termination: &TerminationFacts) -> Result<FormulaDecision, 
         )
     };
     let basis = formula_basis_ids(&formula);
-    Ok(FormulaDecision { ground: ground.to_string(), formula, basis, reason })
+    Ok(FormulaDecision {
+        ground: ground.to_string(),
+        formula,
+        basis,
+        reason,
+    })
 }
 
 fn type_average(wages: &[PyDec], ruleset: &EffectiveRuleset) -> Result<PyDec, String> {
@@ -1114,10 +1212,20 @@ fn severance_compute(
     let avg = type_average(wages, ruleset)?;
     let min_wage = ruleset.min_wage_monthly()?;
     let min_wage_applied = avg.cmp_val(&min_wage) == Ordering::Less;
-    let basis_wage = if min_wage_applied { min_wage.clone() } else { avg.clone() };
-    let cap_base = ruleset.social_avg_wage_monthly()?.mul(&ruleset.severance_cap_multiple()?);
+    let basis_wage = if min_wage_applied {
+        min_wage.clone()
+    } else {
+        avg.clone()
+    };
+    let cap_base = ruleset
+        .social_avg_wage_monthly()?
+        .mul(&ruleset.severance_cap_multiple()?);
     let cap_applied = basis_wage.cmp_val(&cap_base) == Ordering::Greater;
-    let calc_base = if cap_applied { cap_base.clone() } else { basis_wage.clone() };
+    let calc_base = if cap_applied {
+        cap_base.clone()
+    } else {
+        basis_wage.clone()
+    };
     let mut years_used = service_years.clone();
     if cap_applied && years_used.cmp_val(&ruleset.severance_cap_years()?) == Ordering::Greater {
         years_used = ruleset.severance_cap_years()?;
@@ -1125,7 +1233,9 @@ fn severance_compute(
     let amount = if formula == "none" {
         PyDec::zero()
     } else if formula == "2N" {
-        calc_base.mul(&years_used).mul(&ruleset.compensation_multiple()?)
+        calc_base
+            .mul(&years_used)
+            .mul(&ruleset.compensation_multiple()?)
     } else {
         let mut a = calc_base.mul(&years_used);
         if formula == "N+1" {
@@ -1147,8 +1257,14 @@ fn severance_compute(
         steps.push(format!("最低工资下限生效：取 {} 元", min_wage.to_py_str()));
     }
     if cap_applied {
-        steps.push(format!("三倍封顶生效：基数取 {} 元（社平工资 × 倍数）", qstr(&cap_base)?));
-        steps.push(format!("封顶时年限不超过上限：年限取 {} 年", years_used.to_py_str()));
+        steps.push(format!(
+            "三倍封顶生效：基数取 {} 元（社平工资 × 倍数）",
+            qstr(&cap_base)?
+        ));
+        steps.push(format!(
+            "封顶时年限不超过上限：年限取 {} 年",
+            years_used.to_py_str()
+        ));
     }
     if formula == "none" {
         steps.push("该情形无需支付经济补偿 → 金额 0".to_string());
@@ -1167,7 +1283,10 @@ fn severance_compute(
         ("ground", JsonValue::str(decision.ground)),
         ("service_years", JsonValue::str(service_years.to_py_str())),
         ("monthly_wage_avg", JsonValue::str(qstr(&avg)?)),
-        ("last_month_wage", JsonValue::str(qstr(wages.last().unwrap())?)),
+        (
+            "last_month_wage",
+            JsonValue::str(qstr(wages.last().unwrap())?),
+        ),
         ("min_wage_applied", JsonValue::Bool(min_wage_applied)),
         ("cap_applied", JsonValue::Bool(cap_applied)),
         ("cap_base", JsonValue::str(qstr(&cap_base)?)),
@@ -1175,10 +1294,19 @@ fn severance_compute(
         ("years_used", JsonValue::str(years_used.to_py_str())),
         ("years_capped", JsonValue::str(years_used.to_py_str())),
         ("amount", JsonValue::str(qstr(&amount)?)),
-        ("steps", JsonValue::Array(steps.into_iter().map(JsonValue::str).collect())),
+        (
+            "steps",
+            JsonValue::Array(steps.into_iter().map(JsonValue::str).collect()),
+        ),
         (
             "basis",
-            JsonValue::Array(decision.basis.iter().map(|s| JsonValue::str(s.clone())).collect()),
+            JsonValue::Array(
+                decision
+                    .basis
+                    .iter()
+                    .map(|s| JsonValue::str(s.clone()))
+                    .collect(),
+            ),
         ),
         ("reason", JsonValue::str(decision.reason)),
     ]))
@@ -1201,7 +1329,10 @@ fn kind_to_day_type(kind: &str) -> &'static str {
     }
 }
 
-fn overtime_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> Result<JsonValue, String> {
+fn overtime_compute(
+    facts: &EmploymentFacts,
+    ruleset: &EffectiveRuleset,
+) -> Result<JsonValue, String> {
     let wages = &facts.monthly_wages;
     if wages.is_empty() {
         return Err("加班费计算需要 monthly_wages（月工资序列）".to_string());
@@ -1240,7 +1371,10 @@ fn overtime_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> Resu
     let mut steps: Vec<String> = Vec::new();
     steps.push(format!("加班基数：月平均应得工资 = {} 元", qstr(&base)?));
     if min_wage_applied {
-        steps.push(format!("最低工资下限生效：基数取 {} 元", min_wage.to_py_str()));
+        steps.push(format!(
+            "最低工资下限生效：基数取 {} 元",
+            min_wage.to_py_str()
+        ));
     }
     steps.push(format!(
         "小时工资 = 基数 ÷（月计薪天数 × 日标准工时）= {}",
@@ -1255,12 +1389,21 @@ fn overtime_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> Resu
         ("total", JsonValue::str(qstr(&total)?)),
         ("amount", JsonValue::str(qstr(&total)?)),
         ("work_system", JsonValue::str(facts.work_system.clone())),
-        ("steps", JsonValue::Array(steps.into_iter().map(JsonValue::str).collect())),
-        ("basis", JsonValue::Array(vec![JsonValue::str("LL-44"), JsonValue::str("LL-36")])),
+        (
+            "steps",
+            JsonValue::Array(steps.into_iter().map(JsonValue::str).collect()),
+        ),
+        (
+            "basis",
+            JsonValue::Array(vec![JsonValue::str("LL-44"), JsonValue::str("LL-36")]),
+        ),
     ]))
 }
 
-fn annual_leave_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> Result<JsonValue, String> {
+fn annual_leave_compute(
+    facts: &EmploymentFacts,
+    ruleset: &EffectiveRuleset,
+) -> Result<JsonValue, String> {
     let Some(terminate_date) = facts.terminate_date else {
         return Err("年休假折算需要 terminate_date（当年度折算终点）".to_string());
     };
@@ -1290,12 +1433,19 @@ fn annual_leave_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> 
     let mut unused_int = unused_raw.to_i64_floor().max(0);
     let unused_days = PyDec::from_i64(unused_int);
     let monthly = monthly_average(wages, ruleset)?;
-    let daily = monthly.div(&ruleset.monthly_pay_days()?).ok_or_else(|| "division".to_string())?;
+    let daily = monthly
+        .div(&ruleset.monthly_pay_days()?)
+        .ok_or_else(|| "division".to_string())?;
     let payable_total = daily.mul(&unused_days).mul(&ruleset.unused_multiple()?);
-    let already_paid = daily.mul(&unused_days).mul(&ruleset.already_paid_portion()?);
+    let already_paid = daily
+        .mul(&unused_days)
+        .mul(&ruleset.already_paid_portion()?);
     let additional = payable_total.sub(&already_paid);
     let mut steps: Vec<String> = Vec::new();
-    steps.push(format!("年度应休天数（按累计工作年限分档）：{} 天", entitlement.to_py_str()));
+    steps.push(format!(
+        "年度应休天数（按累计工作年限分档）：{} 天",
+        entitlement.to_py_str()
+    ));
     steps.push(format!(
         "当年度已过日历天数：{} 天 → 折算应休 {} 天",
         elapsed_days,
@@ -1322,7 +1472,10 @@ fn annual_leave_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> 
     Ok(JsonValue::obj(vec![
         ("entitlement_days", JsonValue::str(entitlement.to_py_str())),
         ("prorated_days", JsonValue::str(prorated.to_py_str())),
-        ("taken_days", JsonValue::str(facts.annual_leave_taken_days.to_py_str())),
+        (
+            "taken_days",
+            JsonValue::str(facts.annual_leave_taken_days.to_py_str()),
+        ),
         ("unused_days", JsonValue::str(unused_days.to_py_str())),
         ("daily_wage", JsonValue::str(daily.to_py_str())),
         ("monthly_wage", JsonValue::str(qstr(&monthly)?)),
@@ -1330,7 +1483,10 @@ fn annual_leave_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> 
         ("already_paid", JsonValue::str(qstr(&already_paid)?)),
         ("additional_due", JsonValue::str(qstr(&additional)?)),
         ("amount", JsonValue::str(qstr(&additional)?)),
-        ("steps", JsonValue::Array(steps.into_iter().map(JsonValue::str).collect())),
+        (
+            "steps",
+            JsonValue::Array(steps.into_iter().map(JsonValue::str).collect()),
+        ),
         (
             "basis",
             JsonValue::Array(
@@ -1349,7 +1505,10 @@ fn annual_leave_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> 
     ]))
 }
 
-fn double_wage_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> Result<JsonValue, String> {
+fn double_wage_compute(
+    facts: &EmploymentFacts,
+    ruleset: &EffectiveRuleset,
+) -> Result<JsonValue, String> {
     if facts.contract_signed {
         let basis = JsonValue::Array(vec![JsonValue::str("LCL-82")]);
         return Ok(JsonValue::obj(vec![
@@ -1359,7 +1518,9 @@ fn double_wage_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> R
             ("amount", JsonValue::str(qstr(&PyDec::zero())?)),
             (
                 "steps",
-                JsonValue::Array(vec![JsonValue::str("已订立书面劳动合同 → 不产生二倍工资差额")]),
+                JsonValue::Array(vec![JsonValue::str(
+                    "已订立书面劳动合同 → 不产生二倍工资差额",
+                )]),
             ),
             ("basis", basis),
         ]));
@@ -1396,7 +1557,11 @@ fn double_wage_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> R
         ]));
     }
     let mut steps: Vec<String> = Vec::new();
-    steps.push(format!("用工之日：{}；起算日（满一个月次日）：{}", hire.iso(), start.iso()));
+    steps.push(format!(
+        "用工之日：{}；起算日（满一个月次日）：{}",
+        hire.iso(),
+        start.iso()
+    ));
     steps.push(format!(
         "计算区间：{} 至 {}（上限为用工满一年之日）",
         start.iso(),
@@ -1417,7 +1582,10 @@ fn double_wage_compute(facts: &EmploymentFacts, ruleset: &EffectiveRuleset) -> R
         ("monthly_detail", JsonValue::Array(detail)),
         ("total_difference", JsonValue::str(qstr(&difference)?)),
         ("amount", JsonValue::str(qstr(&difference)?)),
-        ("steps", JsonValue::Array(steps.into_iter().map(JsonValue::str).collect())),
+        (
+            "steps",
+            JsonValue::Array(steps.into_iter().map(JsonValue::str).collect()),
+        ),
         ("basis", JsonValue::Array(vec![JsonValue::str("LCL-82")])),
     ]))
 }
@@ -1432,7 +1600,11 @@ struct CalcResult {
     preview: bool,
 }
 
-fn compute_full_calc(case: &CaseInput, modules: &[String], preview_req: bool) -> Result<CalcResult, String> {
+fn compute_full_calc(
+    case: &CaseInput,
+    modules: &[String],
+    preview_req: bool,
+) -> Result<CalcResult, String> {
     let employment = &case.employment;
     let ruleset = load_ruleset(&employment.region_code, employment.year)?;
     let constants = load_constants()?;
@@ -1448,9 +1620,10 @@ fn compute_full_calc(case: &CaseInput, modules: &[String], preview_req: bool) ->
     };
     let _ = effective.region_name();
     if preview {
-        result
-            .notices
-            .push("预览模式：参数条目存在未核对（pending）项，仅展示参数元信息，不输出任何金额结论。".to_string());
+        result.notices.push(
+            "预览模式：参数条目存在未核对（pending）项，仅展示参数元信息，不输出任何金额结论。"
+                .to_string(),
+        );
     }
     if preview {
         return Ok(result);
@@ -1550,7 +1723,11 @@ fn module_message(name: &str, payload: &JsonValue) -> String {
             amounts
         ),
         "overtime" => {
-            let n = payload.get("entries").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+            let n = payload
+                .get("entries")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
             format!(
                 "{}：{} 条加班明细，合计 {} 元（小时工资基数 {}）",
                 label,
@@ -1578,17 +1755,34 @@ fn module_message(name: &str, payload: &JsonValue) -> String {
 fn module_evidence(name: &str, payload: &JsonValue) -> JsonValue {
     let keys: &[&str] = match name {
         "severance" => &[
-            "formula", "ground", "service_years", "years_used", "monthly_wage_avg",
-            "basis_wage", "cap_applied", "min_wage_applied", "amount",
+            "formula",
+            "ground",
+            "service_years",
+            "years_used",
+            "monthly_wage_avg",
+            "basis_wage",
+            "cap_applied",
+            "min_wage_applied",
+            "amount",
         ],
         "overtime" => &["hourly_base", "min_wage_applied", "total", "amount"],
         "annual_leave" => &[
-            "entitlement_days", "prorated_days", "taken_days", "unused_days",
-            "daily_wage", "additional_due", "amount",
+            "entitlement_days",
+            "prorated_days",
+            "taken_days",
+            "unused_days",
+            "daily_wage",
+            "additional_due",
+            "amount",
         ],
         _ => &[
-            "signed", "start_date", "end_date", "months", "monthly_wage",
-            "total_difference", "amount",
+            "signed",
+            "start_date",
+            "end_date",
+            "months",
+            "monthly_wage",
+            "total_difference",
+            "amount",
         ],
     };
     let mut evidence: Vec<(String, JsonValue)> = Vec::new();
@@ -1625,8 +1819,13 @@ fn module_finding(name: &str, payload: &JsonValue, basis: &Basis) -> Result<Find
     let clause_id = module_clause_for(name, payload);
     let anchor = anchor_labor(basis, &clause_id)?;
     let evidence = module_evidence(name, payload);
-    Ok(Finding::new(rule_by_module(name), PASS, module_message(name, payload), Some(anchor))
-        .evidence_entries(pairs_of(&evidence)))
+    Ok(Finding::new(
+        rule_by_module(name),
+        PASS,
+        module_message(name, payload),
+        Some(anchor),
+    )
+    .evidence_entries(pairs_of(&evidence)))
 }
 
 fn validate_subject(subject: &JsonValue) -> Result<(CaseInput, Vec<String>, bool), String> {
@@ -1644,7 +1843,12 @@ fn validate_subject(subject: &JsonValue) -> Result<(CaseInput, Vec<String>, bool
     if !unknown.is_empty() {
         return Err(format!("输入含未知字段：{}", unknown.join(", ")));
     }
-    if !subject.as_object().unwrap().iter().any(|(k, _)| k == "employment") {
+    if !subject
+        .as_object()
+        .unwrap()
+        .iter()
+        .any(|(k, _)| k == "employment")
+    {
         return Err("输入缺少 employment 段".to_string());
     }
     let modules: Vec<String> = match subject.get("modules") {
@@ -1695,7 +1899,10 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
             let evidence = JsonValue::obj(vec![
                 ("module", JsonValue::str(name.clone())),
                 ("preview", JsonValue::Bool(true)),
-                ("ruleset_status", JsonValue::str(result.ruleset_status.clone())),
+                (
+                    "ruleset_status",
+                    JsonValue::str(result.ruleset_status.clone()),
+                ),
                 (
                     "coordinate",
                     JsonValue::Array(vec![
@@ -1728,14 +1935,23 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
                     ("skipped", JsonValue::Bool(true)),
                     (
                         "notices",
-                        JsonValue::Array(result.notices.iter().map(|s| JsonValue::str(s.clone())).collect()),
+                        JsonValue::Array(
+                            result
+                                .notices
+                                .iter()
+                                .map(|s| JsonValue::str(s.clone()))
+                                .collect(),
+                        ),
                     ),
                 ]);
                 findings.push(
                     Finding::new(
                         rule_by_module(name),
                         NOT_APPLICABLE,
-                        format!("{} 未计算：输入缺少该模块所需事实（不硬判）", module_label(name)),
+                        format!(
+                            "{} 未计算：输入缺少该模块所需事实（不硬判）",
+                            module_label(name)
+                        ),
                         Some(anchor),
                     )
                     .evidence_entries(pairs_of(&evidence)),

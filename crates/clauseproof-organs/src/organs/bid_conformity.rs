@@ -324,7 +324,10 @@ fn parse_rejection_clause(v: &JsonValue) -> Result<RejectionClause, OrganError> 
             format!("RejectionClause 期望 dict，得到 {}", v.type_name()),
         ));
     }
-    Ok(RejectionClause { item_id: text_field(v.get("item_id")), text: text_field(v.get("text")) })
+    Ok(RejectionClause {
+        item_id: text_field(v.get("item_id")),
+        text: text_field(v.get("text")),
+    })
 }
 
 fn parse_bond(v: Option<&JsonValue>) -> Result<Option<Bond>, OrganError> {
@@ -333,7 +336,10 @@ fn parse_bond(v: Option<&JsonValue>) -> Result<Option<Bond>, OrganError> {
         return Ok(None);
     }
     if v.as_object().is_none() {
-        return Err(OrganError::input("TypeError", format!("Bond 期望 dict，得到 {}", v.type_name())));
+        return Err(OrganError::input(
+            "TypeError",
+            format!("Bond 期望 dict，得到 {}", v.type_name()),
+        ));
     }
     Ok(Some(Bond {
         amount: opt_f64(v.get("amount")),
@@ -346,12 +352,17 @@ fn parse_bond(v: Option<&JsonValue>) -> Result<Option<Bond>, OrganError> {
 }
 
 fn parse_key_dates(v: Option<&JsonValue>) -> Result<KeyDates, OrganError> {
-    let Some(v) = v else { return Ok(KeyDates::default()) };
+    let Some(v) = v else {
+        return Ok(KeyDates::default());
+    };
     if v.is_null() {
         return Ok(KeyDates::default());
     }
     if v.as_object().is_none() {
-        return Err(OrganError::input("TypeError", format!("KeyDates 期望 dict，得到 {}", v.type_name())));
+        return Err(OrganError::input(
+            "TypeError",
+            format!("KeyDates 期望 dict，得到 {}", v.type_name()),
+        ));
     }
     Ok(KeyDates {
         submit_deadline: opt_str(v.get("submit_deadline")),
@@ -362,9 +373,14 @@ fn parse_key_dates(v: Option<&JsonValue>) -> Result<KeyDates, OrganError> {
 
 fn parse_price_item(v: &JsonValue) -> Result<PriceItem, OrganError> {
     if v.as_object().is_none() {
-        return Err(OrganError::input("TypeError", format!("PriceItem 期望 dict，得到 {}", v.type_name())));
+        return Err(OrganError::input(
+            "TypeError",
+            format!("PriceItem 期望 dict，得到 {}", v.type_name()),
+        ));
     }
-    Ok(PriceItem { amount: opt_f64(v.get("amount")) })
+    Ok(PriceItem {
+        amount: opt_f64(v.get("amount")),
+    })
 }
 
 fn parse_prices(v: Option<&JsonValue>) -> Result<Option<Prices>, OrganError> {
@@ -373,7 +389,10 @@ fn parse_prices(v: Option<&JsonValue>) -> Result<Option<Prices>, OrganError> {
         return Ok(None);
     }
     if v.as_object().is_none() {
-        return Err(OrganError::input("TypeError", format!("Prices 期望 dict，得到 {}", v.type_name())));
+        return Err(OrganError::input(
+            "TypeError",
+            format!("Prices 期望 dict，得到 {}", v.type_name()),
+        ));
     }
     Ok(Some(Prices {
         total_words: opt_str(v.get("total_words")),
@@ -385,16 +404,26 @@ fn parse_prices(v: Option<&JsonValue>) -> Result<Option<Prices>, OrganError> {
 
 fn parse_person_item(v: &JsonValue) -> Result<PersonItem, OrganError> {
     if v.as_object().is_none() {
-        return Err(OrganError::input("TypeError", format!("PersonItem 期望 dict，得到 {}", v.type_name())));
+        return Err(OrganError::input(
+            "TypeError",
+            format!("PersonItem 期望 dict，得到 {}", v.type_name()),
+        ));
     }
-    Ok(PersonItem { cert_name: opt_str(v.get("cert_name")) })
+    Ok(PersonItem {
+        cert_name: opt_str(v.get("cert_name")),
+    })
 }
 
 fn parse_perf_item(v: &JsonValue) -> Result<PerfItem, OrganError> {
     if v.as_object().is_none() {
-        return Err(OrganError::input("TypeError", format!("PerfItem 期望 dict，得到 {}", v.type_name())));
+        return Err(OrganError::input(
+            "TypeError",
+            format!("PerfItem 期望 dict，得到 {}", v.type_name()),
+        ));
     }
-    Ok(PerfItem { date: opt_str(v.get("date")) })
+    Ok(PerfItem {
+        date: opt_str(v.get("date")),
+    })
 }
 
 fn parse_tender(v: &JsonValue) -> Result<TenderCard, OrganError> {
@@ -437,7 +466,10 @@ fn thousands(n: i64) -> String {
 fn render_amount(yuan: f64) -> Result<String, OrganError> {
     let cents = (yuan * 100.0).round_ties_even() as i64;
     if cents < 0 {
-        return Err(OrganError::value_error(format!("金额不能为负: {}", py_float_repr(yuan))));
+        return Err(OrganError::value_error(format!(
+            "金额不能为负: {}",
+            py_float_repr(yuan)
+        )));
     }
     let whole = cents / 100;
     let frac = cents % 100;
@@ -445,7 +477,12 @@ fn render_amount(yuan: f64) -> Result<String, OrganError> {
 }
 
 fn words_to_amount(text: &str) -> Result<f64, String> {
-    let digit_of = |ch: char| -> Option<i64> { "零壹贰叁肆伍陆柒捌玖".chars().position(|c| c == ch).map(|i| i as i64) };
+    let digit_of = |ch: char| -> Option<i64> {
+        "零壹贰叁肆伍陆柒捌玖"
+            .chars()
+            .position(|c| c == ch)
+            .map(|i| i as i64)
+    };
     let unit_of = |ch: char| -> Option<i64> {
         match ch {
             '拾' => Some(10),
@@ -551,7 +588,12 @@ fn star_value(text: Option<&str>) -> Option<(i64, String)> {
     let text = text.unwrap_or("");
     let caps: Vec<(i64, String)> = re_star_value()
         .captures_iter(text)
-        .map(|c| (c.get(1).unwrap().as_str().parse::<i64>().unwrap_or(0), c.get(2).unwrap().as_str().to_string()))
+        .map(|c| {
+            (
+                c.get(1).unwrap().as_str().parse::<i64>().unwrap_or(0),
+                c.get(2).unwrap().as_str().to_string(),
+            )
+        })
         .collect();
     if caps.len() != 1 {
         return None;
@@ -561,7 +603,9 @@ fn star_value(text: Option<&str>) -> Option<(i64, String)> {
 
 fn star_violated(clause_text: &str, required: i64, actual: i64) -> bool {
     let floor = clause_text.contains("不少于") || clause_text.contains("不低于");
-    let ceil = clause_text.contains("不超过") || clause_text.contains("不高于") || clause_text.contains("日内");
+    let ceil = clause_text.contains("不超过")
+        || clause_text.contains("不高于")
+        || clause_text.contains("日内");
     if floor && !ceil {
         return actual < required;
     }
@@ -573,7 +617,14 @@ fn star_violated(clause_text: &str, required: i64, actual: i64) -> bool {
 
 impl Checker {
     fn new(tender: TenderCard, bid: Option<BidCard>) -> Checker {
-        Checker { tender, bid, findings: vec![], bond_flag: false, validity_flag: false, star_rejection: false }
+        Checker {
+            tender,
+            bid,
+            findings: vec![],
+            bond_flag: false,
+            validity_flag: false,
+            star_rejection: false,
+        }
     }
 
     fn emit(
@@ -611,7 +662,11 @@ impl Checker {
         format!("{}.{}", g1, g2).parse::<f64>().ok()
     }
 
-    fn qual_evidence(&self, tender_row: &Qualification, bid_row: Option<&Qualification>) -> Vec<Option<Evidence>> {
+    fn qual_evidence(
+        &self,
+        tender_row: &Qualification,
+        bid_row: Option<&Qualification>,
+    ) -> Vec<Option<Evidence>> {
         let mut ev = vec![];
         if let Some(b) = bid_row {
             if b.evidence.is_some() {
@@ -674,7 +729,12 @@ impl Checker {
                     continue;
                 };
                 self.check_qual_validity(tender_row, &brow);
-                if tender_row.level.as_deref().map(|s| !s.is_empty()).unwrap_or(false) {
+                if tender_row
+                    .level
+                    .as_deref()
+                    .map(|s| !s.is_empty())
+                    .unwrap_or(false)
+                {
                     self.check_qual_level(tender_row, &brow);
                 }
             } else if tender_row.category == "performance" {
@@ -689,7 +749,12 @@ impl Checker {
         let Some(bid_valid) = bid_row.valid_until.as_deref().filter(|s| !s.is_empty()) else {
             return;
         };
-        let submit = self.tender.key_dates.submit_deadline.clone().unwrap_or_default();
+        let submit = self
+            .tender
+            .key_dates
+            .submit_deadline
+            .clone()
+            .unwrap_or_default();
         let mut deadline: Option<String> = if submit.is_empty() {
             None
         } else {
@@ -708,7 +773,10 @@ impl Checker {
                     STATUS_NONCONFORM,
                     "high",
                     vec![tender_row.item_id.clone(), CITE_87_INVALID.to_string()],
-                    format!("{} 证明材料有效期至 {}，早于要求的生效截止 {}", tender_row.item_id, bid_valid, dl),
+                    format!(
+                        "{} 证明材料有效期至 {}，早于要求的生效截止 {}",
+                        tender_row.item_id, bid_valid, dl
+                    ),
                     ev,
                 );
             }
@@ -725,7 +793,10 @@ impl Checker {
                 STATUS_NONCONFORM,
                 "mid",
                 vec![tender_row.item_id.clone(), CITE_87_INVALID.to_string()],
-                format!("{} 要求资质等级 {}，投标文件未提供等级信息", tender_row.item_id, required),
+                format!(
+                    "{} 要求资质等级 {}，投标文件未提供等级信息",
+                    tender_row.item_id, required
+                ),
                 ev,
             );
             return;
@@ -741,14 +812,21 @@ impl Checker {
                 STATUS_NONCONFORM,
                 "mid",
                 vec![tender_row.item_id.clone(), CITE_87_INVALID.to_string()],
-                format!("{} 资质等级 {} 低于要求的 {}", tender_row.item_id, held, required),
+                format!(
+                    "{} 资质等级 {} 低于要求的 {}",
+                    tender_row.item_id, held, required
+                ),
                 ev,
             );
         }
     }
 
     fn check_performance(&mut self, tender_row: &Qualification) {
-        let performance = self.bid.as_ref().map(|b| b.performance.clone()).unwrap_or_default();
+        let performance = self
+            .bid
+            .as_ref()
+            .map(|b| b.performance.clone())
+            .unwrap_or_default();
         let need: i64 = re_at_least()
             .captures(&tender_row.requirement)
             .and_then(|c| c.get(1))
@@ -760,7 +838,10 @@ impl Checker {
                 STATUS_NONCONFORM,
                 "high",
                 vec![tender_row.item_id.clone(), CITE_87_INVALID.to_string()],
-                format!("未提供类似项目业绩（招标文件{}要求：{}）", tender_row.item_id, tender_row.requirement),
+                format!(
+                    "未提供类似项目业绩（招标文件{}要求：{}）",
+                    tender_row.item_id, tender_row.requirement
+                ),
                 vec![],
             );
             return;
@@ -789,28 +870,43 @@ impl Checker {
     }
 
     fn check_personnel(&mut self, tender_row: &Qualification) {
-        let people = self.bid.as_ref().map(|b| b.personnel.clone()).unwrap_or_default();
+        let people = self
+            .bid
+            .as_ref()
+            .map(|b| b.personnel.clone())
+            .unwrap_or_default();
         if people.is_empty() {
             self.emit(
                 CHK_Q_PERSONNEL,
                 STATUS_NONCONFORM,
                 "high",
                 vec![tender_row.item_id.clone(), CITE_87_INVALID.to_string()],
-                format!("未提供拟投入人员信息（招标文件{}要求：{}）", tender_row.item_id, tender_row.requirement),
+                format!(
+                    "未提供拟投入人员信息（招标文件{}要求：{}）",
+                    tender_row.item_id, tender_row.requirement
+                ),
                 vec![],
             );
             return;
         }
-        let tokens: Vec<String> = re_latin().find_iter(&tender_row.requirement).map(|m| m.as_str().to_string()).collect();
+        let tokens: Vec<String> = re_latin()
+            .find_iter(&tender_row.requirement)
+            .map(|m| m.as_str().to_string())
+            .collect();
         for token in tokens {
-            let found = people.iter().any(|p| p.cert_name.as_deref().unwrap_or("").contains(&token));
+            let found = people
+                .iter()
+                .any(|p| p.cert_name.as_deref().unwrap_or("").contains(&token));
             if !found {
                 self.emit(
                     CHK_Q_PERSONNEL,
                     STATUS_NONCONFORM,
                     "high",
                     vec![tender_row.item_id.clone(), CITE_87_INVALID.to_string()],
-                    format!("未提供「{}」人员证书（招标文件{}要求：{}）", token, tender_row.item_id, tender_row.requirement),
+                    format!(
+                        "未提供「{}」人员证书（招标文件{}要求：{}）",
+                        token, tender_row.item_id, tender_row.requirement
+                    ),
                     vec![],
                 );
             }
@@ -831,8 +927,12 @@ impl Checker {
                 self.star_missing(clause);
                 continue;
             };
-            let Some(required) = star_value(Some(&clause.text)) else { continue };
-            let Some(actual) = star_value(response.quote.as_deref()) else { continue };
+            let Some(required) = star_value(Some(&clause.text)) else {
+                continue;
+            };
+            let Some(actual) = star_value(response.quote.as_deref()) else {
+                continue;
+            };
             if required.1 != actual.1 {
                 continue;
             }
@@ -845,7 +945,11 @@ impl Checker {
             };
             if clause.marker == "★" {
                 self.star_rejection = true;
-                let detail = if !declared { "，且商务偏差表声明无偏离" } else { "" };
+                let detail = if !declared {
+                    "，且商务偏差表声明无偏离"
+                } else {
+                    ""
+                };
                 self.emit(
                     CHK_SR_DEV,
                     STATUS_NONCONFORM,
@@ -853,7 +957,13 @@ impl Checker {
                     vec![clause.item_id.clone()],
                     format!(
                         "★条款{}响应值 {}{} 不满足要求值 {}{}{}（{}）",
-                        clause.item_id, actual.0, actual.1, required.0, required.1, detail, clause.text
+                        clause.item_id,
+                        actual.0,
+                        actual.1,
+                        required.0,
+                        required.1,
+                        detail,
+                        clause.text
                     ),
                     vec![clause.evidence.clone()],
                 );
@@ -925,7 +1035,11 @@ impl Checker {
                         STATUS_NONCONFORM,
                         "high",
                         vec![CITE_87_PRICE_FIX.to_string()],
-                        format!("大写金额（{}）与小写金额（{}）不一致", words, render_amount(total_number)?),
+                        format!(
+                            "大写金额（{}）与小写金额（{}）不一致",
+                            words,
+                            render_amount(total_number)?
+                        ),
                         vec![],
                     );
                 }
@@ -949,7 +1063,10 @@ impl Checker {
         }
         if !prices.items.is_empty() {
             if let Some(items_sum) = prices.items_sum {
-                let items_total: f64 = prices.items.iter().fold(0.0, |acc, item| acc + item.amount.unwrap_or(0.0));
+                let items_total: f64 = prices
+                    .items
+                    .iter()
+                    .fold(0.0, |acc, item| acc + item.amount.unwrap_or(0.0));
                 if (items_total - items_sum).abs() > AMT_EPS {
                     self.emit(
                         CHK_AR_ITEMS,
@@ -991,7 +1108,11 @@ impl Checker {
                     STATUS_NONCONFORM,
                     "mid",
                     basis.clone(),
-                    format!("投标保证金 {} 低于要求的 {}", render_amount(ramt)?, render_amount(reqamt)?),
+                    format!(
+                        "投标保证金 {} 低于要求的 {}",
+                        render_amount(ramt)?,
+                        render_amount(reqamt)?
+                    ),
                     vec![],
                 );
             }
@@ -1036,7 +1157,10 @@ impl Checker {
                     STATUS_NONCONFORM,
                     "mid",
                     vec![cl.item_id.clone(), CITE_87_VALIDITY.to_string()],
-                    format!("投标有效期 {} 日历天，不足要求的 {} 日历天（{}）", act, req, cl.item_id),
+                    format!(
+                        "投标有效期 {} 日历天，不足要求的 {} 日历天（{}）",
+                        act, req, cl.item_id
+                    ),
                     vec![],
                 );
             }
@@ -1057,7 +1181,9 @@ impl Checker {
         let cap = self.price_cap();
         let prices = self.bid.as_ref().and_then(|b| b.prices.clone());
         let Some(prices) = prices else { return Ok(()) };
-        let Some(total) = prices.total_number else { return Ok(()) };
+        let Some(total) = prices.total_number else {
+            return Ok(());
+        };
         let Some(cap) = cap else { return Ok(()) };
         if total > cap + AMT_EPS {
             if let Some(clause) = self.rejection_clause(&["最高限价"]) {
@@ -1065,7 +1191,11 @@ impl Checker {
                     CHK_RJ_CAP,
                     STATUS_NONCONFORM,
                     "high",
-                    vec![clause.item_id.clone(), CITE_87_INVALID.to_string(), CITE_IMPL_REJECT.to_string()],
+                    vec![
+                        clause.item_id.clone(),
+                        CITE_87_INVALID.to_string(),
+                        CITE_IMPL_REJECT.to_string(),
+                    ],
                     format!(
                         "投标总价 {} 超过最高限价 {}，按 {} 投标无效",
                         render_amount(total)?,
@@ -1089,7 +1219,10 @@ impl Checker {
                 STATUS_NONCONFORM,
                 "high",
                 vec![clause.item_id.clone(), CITE_87_INVALID.to_string()],
-                format!("未按要求提交投标保证金，命中否决条款{}（{}）", clause.item_id, clause.text),
+                format!(
+                    "未按要求提交投标保证金，命中否决条款{}（{}）",
+                    clause.item_id, clause.text
+                ),
                 vec![],
             );
         }
@@ -1105,7 +1238,10 @@ impl Checker {
                 STATUS_NONCONFORM,
                 "high",
                 vec![clause.item_id.clone()],
-                format!("投标有效期不足，命中否决条款{}（{}）", clause.item_id, clause.text),
+                format!(
+                    "投标有效期不足，命中否决条款{}（{}）",
+                    clause.item_id, clause.text
+                ),
                 vec![],
             );
         }
@@ -1121,7 +1257,10 @@ impl Checker {
                 STATUS_NONCONFORM,
                 "high",
                 vec![clause.item_id.clone(), CITE_IMPL_REJECT.to_string()],
-                format!("★条款不满足或未响应，命中否决条款{}（{}）", clause.item_id, clause.text),
+                format!(
+                    "★条款不满足或未响应，命中否决条款{}（{}）",
+                    clause.item_id, clause.text
+                ),
                 vec![],
             );
         }
@@ -1133,7 +1272,9 @@ impl Checker {
         let cap = self.price_cap();
         let prices = self.bid.as_ref().and_then(|b| b.prices.clone());
         let Some(prices) = prices else { return Ok(()) };
-        let Some(total) = prices.total_number else { return Ok(()) };
+        let Some(total) = prices.total_number else {
+            return Ok(());
+        };
         let Some(cap) = cap else { return Ok(()) };
         let ratio = 0.8f64;
         let clause = self.rejection_clause(&["最高限价"]);
@@ -1181,7 +1322,9 @@ fn run_tender_checks(tender: &TenderCard) -> Vec<RawFinding> {
 
 fn anchor_for(basis: &Basis, entries: &[String]) -> Result<Option<Clause>, OrganError> {
     for entry in entries {
-        let Some(caps) = re_law().captures(entry) else { continue };
+        let Some(caps) = re_law().captures(entry) else {
+            continue;
+        };
         let law = caps.get(1).unwrap().as_str();
         let article = caps.get(2).unwrap().as_str();
         let prefix = match law {
@@ -1208,7 +1351,11 @@ fn to_findings(raw: &[RawFinding], basis: &Basis) -> Result<(Vec<Finding>, i64),
     let mut sequence: BTreeMap<String, i64> = BTreeMap::new();
     let mut blocked = 0i64;
     for f in raw {
-        let check_id = if f.check_id.is_empty() { "CHK-UNKNOWN".to_string() } else { f.check_id.clone() };
+        let check_id = if f.check_id.is_empty() {
+            "CHK-UNKNOWN".to_string()
+        } else {
+            f.check_id.clone()
+        };
         let counter = sequence.entry(check_id.clone()).or_insert(0);
         *counter += 1;
         let rule_id = format!("{}#{}", check_id, *counter);
@@ -1223,14 +1370,19 @@ fn to_findings(raw: &[RawFinding], basis: &Basis) -> Result<(Vec<Finding>, i64),
         if verdict == FAIL {
             if anchor.is_none() {
                 verdict = NOT_APPLICABLE;
-                let joined = if f.basis.is_empty() { "无".to_string() } else { f.basis.join("、") };
+                let joined = if f.basis.is_empty() {
+                    "无".to_string()
+                } else {
+                    f.basis.join("、")
+                };
                 message = format!("{}（依据不可解析：{}；降级为待人工确认）", message, joined);
             } else {
                 blocked += 1;
             }
         }
         let evidence_payload = JsonValue::Array(f.evidence.iter().map(|e| e.as_json()).collect());
-        let basis_json = JsonValue::Array(f.basis.iter().map(|s| JsonValue::str(s.clone())).collect());
+        let basis_json =
+            JsonValue::Array(f.basis.iter().map(|s| JsonValue::str(s.clone())).collect());
         let finding = Finding::new(rule_id, verdict, message, anchor.as_ref())
             .evidence("check_id", JsonValue::str(f.check_id.clone()))
             .evidence("status", JsonValue::str(f.status))
@@ -1247,15 +1399,25 @@ fn summary_finding(raw: &[RawFinding], blocked: i64, basis: &Basis) -> Result<Fi
     let conform = raw.iter().filter(|f| f.status == STATUS_CONFORM).count() as i64;
     let anchor = basis.anchor(CLAUSE_RULE_PACK)?;
     let message = if !raw.is_empty() {
-        format!("校核完成：非符合结论 {} 条（不符合 {} / 待人工确认 {}）", raw.len(), blocked, manual)
+        format!(
+            "校核完成：非符合结论 {} 条（不符合 {} / 待人工确认 {}）",
+            raw.len(),
+            blocked,
+            manual
+        )
     } else {
         "校核完成：未发现非符合结论".to_string()
     };
-    Ok(Finding::new(RULE_REVIEW, if blocked > 0 { FAIL } else { PASS }, message, Some(anchor))
-        .evidence("findings", JsonValue::int(raw.len() as i64))
-        .evidence("blocking", JsonValue::int(blocked))
-        .evidence("manual", JsonValue::int(manual))
-        .evidence("conform", JsonValue::int(conform)))
+    Ok(Finding::new(
+        RULE_REVIEW,
+        if blocked > 0 { FAIL } else { PASS },
+        message,
+        Some(anchor),
+    )
+    .evidence("findings", JsonValue::int(raw.len() as i64))
+    .evidence("blocking", JsonValue::int(blocked))
+    .evidence("manual", JsonValue::int(manual))
+    .evidence("conform", JsonValue::int(conform)))
 }
 
 pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, OrganError> {
@@ -1267,7 +1429,10 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
         )));
     }
     if subject.as_object().is_none() {
-        return Err(OrganError::value_error(format!("输入必须是 JSON 对象，得到 {}", subject.type_name())));
+        return Err(OrganError::value_error(format!(
+            "输入必须是 JSON 对象，得到 {}",
+            subject.type_name()
+        )));
     }
     let Some(tender_val) = subject.get("tender").filter(|v| v.as_object().is_some()) else {
         return Err(OrganError::value_error("缺少 tender（参数卡对象）"));

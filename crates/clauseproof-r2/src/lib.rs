@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! R2 matter/decision chain (port of \`src/clauseproof/r2/\`).
 
 pub mod canon;

@@ -101,7 +101,13 @@ fn cmd_list(registry: &Registry, as_json: bool) -> Result<i32, OrganError> {
     Ok(EXIT_OK)
 }
 
-fn cmd_check(registry: &Registry, slug: &str, input: &str, basis_path: Option<&str>, as_json: bool) -> Result<i32, OrganError> {
+fn cmd_check(
+    registry: &Registry,
+    slug: &str,
+    input: &str,
+    basis_path: Option<&str>,
+    as_json: bool,
+) -> Result<i32, OrganError> {
     // pack lookup happens before reading the subject (legacy order)
     let pack = registry.get(slug)?;
     let subject = organ_core::io::read_json(input)?;
@@ -115,7 +121,10 @@ fn cmd_check(registry: &Registry, slug: &str, input: &str, basis_path: Option<&s
         .map(|s| s.as_str())
         .collect();
     if !missing.is_empty() {
-        return Err(OrganError::value_error(format!("输入缺少必填字段：{}", missing.join(", "))));
+        return Err(OrganError::value_error(format!(
+            "输入缺少必填字段：{}",
+            missing.join(", ")
+        )));
     }
     let basis = match basis_path {
         Some(p) => Basis::from_json(p)?,
@@ -136,8 +145,14 @@ fn cmd_check(registry: &Registry, slug: &str, input: &str, basis_path: Option<&s
         let where_of = |r: &Record| -> String {
             match &r.basis_ref {
                 Some(fields) => {
-                    let path = fields.get(1).map(|(_, v)| v.as_str().unwrap_or("")).unwrap_or("");
-                    let version = fields.get(2).map(|(_, v)| v.as_str().unwrap_or("")).unwrap_or("");
+                    let path = fields
+                        .get(1)
+                        .map(|(_, v)| v.as_str().unwrap_or(""))
+                        .unwrap_or("");
+                    let version = fields
+                        .get(2)
+                        .map(|(_, v)| v.as_str().unwrap_or(""))
+                        .unwrap_or("");
                     format!("{} ({})", path, version)
                 }
                 None => "无锚点".to_string(),
@@ -165,14 +180,21 @@ fn matter_init_output(matter: &JsonValue, as_json: bool) {
         ("command", JsonValue::str("matter init")),
         ("matter_id", JsonValue::str(str_field(matter, "matter_id"))),
         ("status", JsonValue::str(str_field(matter, "status"))),
-        ("content_sha256", JsonValue::str(str_field(matter, "content_sha256"))),
+        (
+            "content_sha256",
+            JsonValue::str(str_field(matter, "content_sha256")),
+        ),
         ("storage", storage.clone()),
         ("file", JsonValue::str(file_name.clone())),
         ("published", JsonValue::Bool(false)),
         ("exit_code", JsonValue::Int(0)),
     ]);
     let lines = vec![
-        format!("matter init :: {} :: .staging/{}", str_field(matter, "matter_id"), file_name),
+        format!(
+            "matter init :: {} :: .staging/{}",
+            str_field(matter, "matter_id"),
+            file_name
+        ),
         format!("content_sha256={}", str_field(matter, "content_sha256")),
         "仅写 staging，未发布最终 matter".to_string(),
     ];
@@ -209,13 +231,24 @@ fn matter_decide_output(payload: &JsonValue, as_json: bool) {
     if str_field(payload, "status") == "blocked" {
         lines.push("阻断：open blocking pending；未出确定结论".to_string());
     }
-    lines.push(format!("判定：{}；退出码 {}", str_field(payload, "verdict"), int_field(payload, "exit_code")));
+    lines.push(format!(
+        "判定：{}；退出码 {}",
+        str_field(payload, "verdict"),
+        int_field(payload, "exit_code")
+    ));
     emit(None, &lines, false);
 }
 
 fn decision_assemble_output(decision: &JsonValue, exit_code: i32, as_json: bool) {
-    let results = decision.get("results").and_then(|r| r.as_array()).map(|a| a.to_vec()).unwrap_or_default();
-    let verdicts: Vec<String> = results.iter().map(|r| str_field(r, "verdict").to_string()).collect();
+    let results = decision
+        .get("results")
+        .and_then(|r| r.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
+    let verdicts: Vec<String> = results
+        .iter()
+        .map(|r| str_field(r, "verdict").to_string())
+        .collect();
     let verdict = if str_field(decision, "status") == "blocked" {
         "blocked"
     } else if verdicts.iter().any(|v| v == "fail") {
@@ -227,9 +260,20 @@ fn decision_assemble_output(decision: &JsonValue, exit_code: i32, as_json: bool)
     let file_name = str_field(&storage, "file_name").to_string();
     let record_counts: Vec<JsonValue> = results
         .iter()
-        .map(|r| JsonValue::Int(r.get("records").and_then(|x| x.as_array()).map(|a| a.len() as i64).unwrap_or(0)))
+        .map(|r| {
+            JsonValue::Int(
+                r.get("records")
+                    .and_then(|x| x.as_array())
+                    .map(|a| a.len() as i64)
+                    .unwrap_or(0),
+            )
+        })
         .collect();
-    let differences = decision.get("differences").and_then(|d| d.as_array()).map(|a| a.len() as i64).unwrap_or(0);
+    let differences = decision
+        .get("differences")
+        .and_then(|d| d.as_array())
+        .map(|a| a.len() as i64)
+        .unwrap_or(0);
     let counts_text: Vec<String> = record_counts
         .iter()
         .map(|v| v.as_i64().unwrap_or(0).to_string())
@@ -237,11 +281,20 @@ fn decision_assemble_output(decision: &JsonValue, exit_code: i32, as_json: bool)
     let payload = JsonValue::obj(vec![
         ("schema_version", JsonValue::str("r2.0")),
         ("command", JsonValue::str("decision assemble")),
-        ("decision_id", JsonValue::str(str_field(decision, "decision_id"))),
-        ("matter_id", JsonValue::str(str_field(decision, "matter_id"))),
+        (
+            "decision_id",
+            JsonValue::str(str_field(decision, "decision_id")),
+        ),
+        (
+            "matter_id",
+            JsonValue::str(str_field(decision, "matter_id")),
+        ),
         ("status", JsonValue::str(str_field(decision, "status"))),
         ("verdict", JsonValue::str(verdict)),
-        ("content_sha256", JsonValue::str(str_field(decision, "content_sha256"))),
+        (
+            "content_sha256",
+            JsonValue::str(str_field(decision, "content_sha256")),
+        ),
         ("storage", storage),
         ("file", JsonValue::str(file_name.clone())),
         ("record_counts", JsonValue::Array(record_counts)),
@@ -250,7 +303,11 @@ fn decision_assemble_output(decision: &JsonValue, exit_code: i32, as_json: bool)
         ("exit_code", JsonValue::Int(exit_code as i64)),
     ]);
     let lines = vec![
-        format!("decision assemble :: {} :: .staging/{}", str_field(decision, "decision_id"), file_name),
+        format!(
+            "decision assemble :: {} :: .staging/{}",
+            str_field(decision, "decision_id"),
+            file_name
+        ),
         format!(
             "status={} verdict={} records={} differences={}",
             str_field(decision, "status"),
@@ -275,7 +332,11 @@ fn decision_verify_output(result: &clauseproof_r2::VerifyOutcome, as_json: bool)
         .and_then(|r| r.as_array())
         .map(|arr| {
             arr.iter()
-                .map(|item| item.get("recomputed_result_amount").cloned().unwrap_or(JsonValue::Null))
+                .map(|item| {
+                    item.get("recomputed_result_amount")
+                        .cloned()
+                        .unwrap_or(JsonValue::Null)
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -291,24 +352,60 @@ fn decision_verify_output(result: &clauseproof_r2::VerifyOutcome, as_json: bool)
         ("command", JsonValue::str("decision verify")),
         ("verify_id", JsonValue::str(str_field(verify, "verify_id"))),
         ("matter_id", JsonValue::str(str_field(verify, "matter_id"))),
-        ("decision_id", JsonValue::str(str_field(verify, "decision_id"))),
-        ("decision_sha256", JsonValue::str(str_field(verify, "decision_sha256"))),
+        (
+            "decision_id",
+            JsonValue::str(str_field(verify, "decision_id")),
+        ),
+        (
+            "decision_sha256",
+            JsonValue::str(str_field(verify, "decision_sha256")),
+        ),
         (
             "integrity_decision_sha256_matched",
-            integrity.get("decision_sha256_matched").cloned().unwrap_or(JsonValue::Null),
+            integrity
+                .get("decision_sha256_matched")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
         ),
-        ("recompute_status", recompute.get("status").cloned().unwrap_or(JsonValue::Null)),
-        ("records_compared", recompute.get("records_compared").cloned().unwrap_or(JsonValue::Null)),
-        ("records_matched", recompute.get("records_matched").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "recompute_status",
+            recompute.get("status").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "records_compared",
+            recompute
+                .get("records_compared")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "records_matched",
+            recompute
+                .get("records_matched")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
         ("coordinate_amounts", JsonValue::Array(amounts)),
-        ("outcome", verify.get("outcome").cloned().unwrap_or(JsonValue::Null)),
-        ("stale", stale.get("is_stale").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "outcome",
+            verify.get("outcome").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "stale",
+            stale.get("is_stale").cloned().unwrap_or(JsonValue::Null),
+        ),
         ("storage", storage.clone()),
         ("file", JsonValue::str(str_field(&storage, "file_name"))),
         ("published", JsonValue::Bool(result.published)),
         (
             "published_files",
-            JsonValue::Array(result.published_files.iter().map(|s| JsonValue::str(s.clone())).collect()),
+            JsonValue::Array(
+                result
+                    .published_files
+                    .iter()
+                    .map(|s| JsonValue::str(s.clone()))
+                    .collect(),
+            ),
         ),
         ("message", JsonValue::str(result.message.clone())),
         ("exit_code", JsonValue::Int(result.exit_code as i64)),
@@ -336,7 +433,10 @@ fn decision_verify_output(result: &clauseproof_r2::VerifyOutcome, as_json: bool)
         format!("说明：{}", result.message),
     ];
     if result.published {
-        lines.push(format!("已发布最终三件套：{}", result.published_files.join(", ")));
+        lines.push(format!(
+            "已发布最终三件套：{}",
+            result.published_files.join(", ")
+        ));
     } else {
         lines.push("未发布（只写 staging verify）".to_string());
     }
@@ -352,13 +452,15 @@ fn py_scalar(v: Option<&JsonValue>) -> String {
 }
 
 // --------------------------------------------------------------------- parsing helpers
+type ParsedOpts = (Vec<(String, String)>, Vec<String>, Vec<String>);
+
 fn parse_opts(
     args: &[String],
     value_opts: &[&str],
     flag_opts: &[&str],
     usage: &'static str,
     prog: &'static str,
-) -> Result<(Vec<(String, String)>, Vec<String>, Vec<String>), ArgError> {
+) -> Result<ParsedOpts, ArgError> {
     let mut values: Vec<(String, String)> = Vec::new();
     let mut flags: Vec<String> = Vec::new();
     let mut positionals: Vec<String> = Vec::new();
@@ -366,7 +468,11 @@ fn parse_opts(
     while i < args.len() {
         let tok = &args[i];
         if tok == "-h" || tok == "--help" {
-            return Err(ArgError { usage, prog, msg: "__HELP__".to_string() });
+            return Err(ArgError {
+                usage,
+                prog,
+                msg: "__HELP__".to_string(),
+            });
         }
         if let Some(rest) = tok.strip_prefix("--") {
             let (name, inline) = match rest.split_once('=') {
@@ -401,7 +507,11 @@ fn parse_opts(
                 }
                 flags.push(name);
             } else {
-                return Err(ArgError { usage, prog, msg: format!("unrecognized arguments: {}", tok) });
+                return Err(ArgError {
+                    usage,
+                    prog,
+                    msg: format!("unrecognized arguments: {}", tok),
+                });
             }
         } else {
             positionals.push(tok.clone());
@@ -412,7 +522,11 @@ fn parse_opts(
 }
 
 fn get_value<'a>(values: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    values.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    values
+        .iter()
+        .rev()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
 }
 
 fn require_values(
@@ -430,7 +544,10 @@ fn require_values(
         return Err(ArgError {
             usage,
             prog,
-            msg: format!("the following arguments are required: {}", missing.join(", ")),
+            msg: format!(
+                "the following arguments are required: {}",
+                missing.join(", ")
+            ),
         });
     }
     Ok(())
@@ -451,16 +568,17 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
     match first {
         "-h" | "--help" => {
             write_stdout(help_text::HELP_MAIN);
-            return Ok(EXIT_OK);
+            Ok(EXIT_OK)
         }
         "--version" => {
             write_stdout(&format!("{} {}\n", PRODUCT, VERSION));
-            return Ok(EXIT_OK);
+            Ok(EXIT_OK)
         }
         "list" => {
             let rest = &args[1..];
-            let (values, flags, positionals) = parse_opts(rest, &[], &["--json"], "", "clauseproof list")
-                .map_err(map_help(help_text::HELP_LIST))?;
+            let (values, flags, positionals) =
+                parse_opts(rest, &[], &["--json"], "", "clauseproof list")
+                    .map_err(map_help(help_text::HELP_LIST))?;
             let _ = values;
             if !positionals.is_empty() {
                 return Err(ArgError {
@@ -470,16 +588,25 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                 }
                 .into_organ());
             }
-            return cmd_list(&registry, has_flag(&flags, "--json"));
+            cmd_list(&registry, has_flag(&flags, "--json"))
         }
         "check" => {
             let rest = &args[1..];
-            let (values, flags, positionals) =
-                parse_opts(rest, &["--input", "--basis"], &["--json"], "", "clauseproof check")
-                    .map_err(map_help(help_text::HELP_CHECK))?;
+            let (values, flags, positionals) = parse_opts(
+                rest,
+                &["--input", "--basis"],
+                &["--json"],
+                "",
+                "clauseproof check",
+            )
+            .map_err(map_help(help_text::HELP_CHECK))?;
             if positionals.len() != 1 {
                 // argparse: missing slug (positional) or extras
-                let missing: Vec<&str> = if positionals.is_empty() { vec!["slug"] } else { vec![] };
+                let missing: Vec<&str> = if positionals.is_empty() {
+                    vec!["slug"]
+                } else {
+                    vec![]
+                };
                 let mut req: Vec<&str> = Vec::new();
                 req.extend(missing);
                 if get_value(&values, "--input").is_none() {
@@ -511,13 +638,13 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     .into_organ())
                 }
             };
-            return cmd_check(
+            cmd_check(
                 &registry,
                 &positionals[0],
                 input,
                 get_value(&values, "--basis"),
                 has_flag(&flags, "--json"),
-            );
+            )
         }
         "matter" => {
             let rest = &args[1..];
@@ -555,7 +682,7 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     let out = get_value(&values, "--out").unwrap();
                     let matter = clauseproof_r2::init_matter(request, out)?;
                     matter_init_output(&matter, has_flag(&flags, "--json"));
-                    return Ok(EXIT_OK);
+                    Ok(EXIT_OK)
                 }
                 "decide" => {
                     let (values, flags, positionals) = parse_opts(
@@ -584,10 +711,10 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     let basis = clauseproof_r2::load_basis(get_value(&values, "--basis"), Some(pid.as_str()))?;
                     let (payload, code) = clauseproof_r2::decide(&matter, &basis)?;
                     matter_decide_output(&payload, has_flag(&flags, "--json"));
-                    return Ok(code);
+                    Ok(code)
                 }
                 other => {
-                    return Err(ArgError {
+                    Err(ArgError {
                         usage: "",
                         prog: "clauseproof matter",
                         msg: format!(
@@ -595,7 +722,7 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                             other
                         ),
                     }
-                    .into_organ());
+                    .into_organ())
                 }
             }
         }
@@ -639,7 +766,7 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     let (decision, code) = clauseproof_r2::assemble(&matter, &basis)?;
                     clauseproof_r2::write_decision(&decision, out)?;
                     decision_assemble_output(&decision, code, has_flag(&flags, "--json"));
-                    return Ok(code);
+                    Ok(code)
                 }
                 "verify" => {
                     let (values, flags, positionals) = parse_opts(
@@ -672,10 +799,10 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     let (decision, decision_bytes) = clauseproof_r2::read_decision(&decision_path)?;
                     let result = clauseproof_r2::verify_and_publish(&matter, &basis, &decision, &decision_bytes, out)?;
                     decision_verify_output(&result, has_flag(&flags, "--json"));
-                    return Ok(result.exit_code);
+                    Ok(result.exit_code)
                 }
                 other => {
-                    return Err(ArgError {
+                    Err(ArgError {
                         usage: "",
                         prog: "clauseproof decision",
                         msg: format!(
@@ -683,7 +810,7 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                             other
                         ),
                     }
-                    .into_organ());
+                    .into_organ())
                 }
             }
         }
@@ -696,7 +823,7 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                 }
                 .into_organ());
             }
-            return Err(ArgError {
+            Err(ArgError {
                 usage: "",
                 prog: "clauseproof",
                 msg: format!(
@@ -704,7 +831,7 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     other
                 ),
             }
-            .into_organ());
+            .into_organ())
         }
     }
 }

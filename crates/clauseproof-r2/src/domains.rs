@@ -1,6 +1,8 @@
 //! R2 domain adapters (port of r2/domains.py + adapters/income_tax.py + adapters/labor_entitlement.py).
 
-use crate::canon::{is_safe_id_str, money, money_delta, money_delta_str, money_str, py_repr_opt, py_repr_quote, sha256_hex_bytes};
+use crate::canon::{
+    is_safe_id_str, money, money_delta_str, money_str, py_repr_opt, py_repr_quote, sha256_hex_bytes,
+};
 use crate::{r2_contract, r2_input};
 use clauseproof_core::basis::Basis;
 use clauseproof_core::data;
@@ -36,7 +38,7 @@ fn ev_str_default(v: Option<&JsonValue>, default: &str) -> String {
 }
 
 fn truthy_opt(v: Option<&JsonValue>) -> bool {
-    v.map_or(false, |x| x.truthy())
+    v.is_some_and(|x| x.truthy())
 }
 
 fn get_str_default(v: &JsonValue, key: &str, default: &str) -> String {
@@ -55,7 +57,7 @@ fn fact_value<'a>(facts: &'a [JsonValue], id: &str) -> &'a JsonValue {
     &JsonValue::Null
 }
 
-fn fact_index<'a>(facts: &'a [JsonValue]) -> Vec<(&'a str, &'a JsonValue)> {
+fn fact_index(facts: &[JsonValue]) -> Vec<(&str, &JsonValue)> {
     let mut out = Vec::new();
     for f in facts {
         if f.as_object().is_none() {
@@ -84,9 +86,18 @@ fn required_facts(domain: Domain) -> Vec<(&'static str, &'static str, Option<&'s
                 ("FACT-TERMINATE-DATE", "date", None),
             ];
             const WAGES: [&str; 12] = [
-                "FACT-WAGE-01", "FACT-WAGE-02", "FACT-WAGE-03", "FACT-WAGE-04",
-                "FACT-WAGE-05", "FACT-WAGE-06", "FACT-WAGE-07", "FACT-WAGE-08",
-                "FACT-WAGE-09", "FACT-WAGE-10", "FACT-WAGE-11", "FACT-WAGE-12",
+                "FACT-WAGE-01",
+                "FACT-WAGE-02",
+                "FACT-WAGE-03",
+                "FACT-WAGE-04",
+                "FACT-WAGE-05",
+                "FACT-WAGE-06",
+                "FACT-WAGE-07",
+                "FACT-WAGE-08",
+                "FACT-WAGE-09",
+                "FACT-WAGE-10",
+                "FACT-WAGE-11",
+                "FACT-WAGE-12",
             ];
             for w in WAGES {
                 v.push((w, "amount", Some("CNY")));
@@ -105,9 +116,18 @@ fn required_facts(domain: Domain) -> Vec<(&'static str, &'static str, Option<&'s
 }
 
 const LABOR_WAGES: [&str; 12] = [
-    "FACT-WAGE-01", "FACT-WAGE-02", "FACT-WAGE-03", "FACT-WAGE-04",
-    "FACT-WAGE-05", "FACT-WAGE-06", "FACT-WAGE-07", "FACT-WAGE-08",
-    "FACT-WAGE-09", "FACT-WAGE-10", "FACT-WAGE-11", "FACT-WAGE-12",
+    "FACT-WAGE-01",
+    "FACT-WAGE-02",
+    "FACT-WAGE-03",
+    "FACT-WAGE-04",
+    "FACT-WAGE-05",
+    "FACT-WAGE-06",
+    "FACT-WAGE-07",
+    "FACT-WAGE-08",
+    "FACT-WAGE-09",
+    "FACT-WAGE-10",
+    "FACT-WAGE-11",
+    "FACT-WAGE-12",
 ];
 
 fn labor_regions() -> &'static JsonValue {
@@ -177,7 +197,12 @@ pub fn safe_record_key(rule_id: &str, separator: &str) -> String {
         }
     }
     if key.chars().count() > 64 {
-        key = key.chars().take(64).collect::<String>().trim_end_matches(trim_chars).to_string();
+        key = key
+            .chars()
+            .take(64)
+            .collect::<String>()
+            .trim_end_matches(trim_chars)
+            .to_string();
     }
     if key.is_empty() || !is_safe_id_str(&key) {
         key = "record".to_string();
@@ -282,7 +307,12 @@ impl Domain {
         }
     }
 
-    pub fn check_coordinate(&self, index: usize, coordinate: &JsonValue, _event: &JsonValue) -> Result<(), OrganError> {
+    pub fn check_coordinate(
+        &self,
+        index: usize,
+        coordinate: &JsonValue,
+        _event: &JsonValue,
+    ) -> Result<(), OrganError> {
         let year_ok = matches!(coordinate.get("year"), Some(JsonValue::Int(_)));
         if !year_ok {
             return Err(r2_input(format!("coordinates[{}].year 必须是整数", index)));
@@ -342,7 +372,9 @@ impl Domain {
             .collect();
         if !missing.is_empty() {
             let msg = match self {
-                Domain::IncomeTax => format!("事实卡缺少 income-tax 必需事实：{}", missing.join(", ")),
+                Domain::IncomeTax => {
+                    format!("事实卡缺少 income-tax 必需事实：{}", missing.join(", "))
+                }
                 Domain::Labor => format!(
                     "事实卡缺少 labor-entitlement 必需事实：{}（缺证不得默认值）",
                     missing.join(", ")
@@ -351,7 +383,11 @@ impl Domain {
             return Err(r2_input(msg));
         }
         for (name, kind, unit) in required {
-            let fact = index.iter().find(|(id, _)| *id == name).map(|(_, f)| *f).unwrap();
+            let fact = index
+                .iter()
+                .find(|(id, _)| *id == name)
+                .map(|(_, f)| *f)
+                .unwrap();
             let actual_kind = fact.get("kind");
             if actual_kind.and_then(|v| v.as_str()) != Some(kind) {
                 return Err(r2_input(format!(
@@ -402,7 +438,10 @@ impl Domain {
                     "uniform_month",
                     JsonValue::obj(vec![
                         ("gross", fact_value(facts, "FACT-MONTHLY-GROSS").clone()),
-                        ("special_deduction", fact_value(facts, "FACT-SPECIAL-DEDUCTION").clone()),
+                        (
+                            "special_deduction",
+                            fact_value(facts, "FACT-SPECIAL-DEDUCTION").clone(),
+                        ),
                     ]),
                 ),
                 ("month_count", fact_value(facts, "FACT-MONTH-COUNT").clone()),
@@ -416,34 +455,61 @@ impl Domain {
                         ]),
                         JsonValue::obj(vec![
                             ("item", JsonValue::str("support_elderly")),
-                            ("only_child", fact_value(facts, "FACT-ELDERLY-ONLY-CHILD").clone()),
+                            (
+                                "only_child",
+                                fact_value(facts, "FACT-ELDERLY-ONLY-CHILD").clone(),
+                            ),
                         ]),
                     ]),
                 ),
             ]),
             Domain::Labor => {
-                let wages: Vec<JsonValue> = LABOR_WAGES.iter().map(|id| fact_value(facts, id).clone()).collect();
+                let wages: Vec<JsonValue> = LABOR_WAGES
+                    .iter()
+                    .map(|id| fact_value(facts, id).clone())
+                    .collect();
                 JsonValue::obj(vec![
                     (
                         "employment",
                         JsonValue::obj(vec![
                             ("hire_date", fact_value(facts, "FACT-HIRE-DATE").clone()),
-                            ("terminate_date", fact_value(facts, "FACT-TERMINATE-DATE").clone()),
+                            (
+                                "terminate_date",
+                                fact_value(facts, "FACT-TERMINATE-DATE").clone(),
+                            ),
                             ("monthly_wages", JsonValue::Array(wages)),
                             ("work_system", fact_value(facts, "FACT-WORK-SYSTEM").clone()),
-                            ("cumulative_service_years", fact_value(facts, "FACT-SERVICE-YEARS").clone()),
-                            ("contract_signed", fact_value(facts, "FACT-CONTRACT-SIGNED").clone()),
-                            ("annual_leave_taken_days", fact_value(facts, "FACT-ANNUAL-LEAVE-TAKEN").clone()),
+                            (
+                                "cumulative_service_years",
+                                fact_value(facts, "FACT-SERVICE-YEARS").clone(),
+                            ),
+                            (
+                                "contract_signed",
+                                fact_value(facts, "FACT-CONTRACT-SIGNED").clone(),
+                            ),
+                            (
+                                "annual_leave_taken_days",
+                                fact_value(facts, "FACT-ANNUAL-LEAVE-TAKEN").clone(),
+                            ),
                         ]),
                     ),
                     (
                         "termination",
                         JsonValue::obj(vec![
-                            ("ground", fact_value(facts, "FACT-TERMINATION-GROUND").clone()),
-                            ("notified_30d_in_advance", fact_value(facts, "FACT-NOTIFIED-30D").clone()),
+                            (
+                                "ground",
+                                fact_value(facts, "FACT-TERMINATION-GROUND").clone(),
+                            ),
+                            (
+                                "notified_30d_in_advance",
+                                fact_value(facts, "FACT-NOTIFIED-30D").clone(),
+                            ),
                         ]),
                     ),
-                    ("modules", JsonValue::Array(vec![JsonValue::str("severance")])),
+                    (
+                        "modules",
+                        JsonValue::Array(vec![JsonValue::str("severance")]),
+                    ),
                 ])
             }
         }
@@ -458,11 +524,7 @@ impl Domain {
                 )]);
                 if let Some(pairs) = subject.as_object() {
                     for (k, v) in pairs {
-                        if !built.contains_key(k) {
-                            built.set(k, v.clone());
-                        } else {
-                            built.set(k, v.clone());
-                        }
+                        built.set(k, v.clone());
                     }
                 }
                 built
@@ -473,7 +535,10 @@ impl Domain {
                     .and_then(|v| v.as_object())
                     .map(|p| p.to_vec())
                     .unwrap_or_default();
-                emp.push(("region_code".to_string(), coordinate.get("region").cloned().unwrap_or(JsonValue::Null)));
+                emp.push((
+                    "region_code".to_string(),
+                    coordinate.get("region").cloned().unwrap_or(JsonValue::Null),
+                ));
                 emp.push((
                     "year".to_string(),
                     JsonValue::Int(coordinate.get("year").and_then(|v| v.as_i64()).unwrap_or(0)),
@@ -523,14 +588,20 @@ impl Domain {
         self.apply_coordinate(&payload, coordinate)
     }
 
-    pub fn assert_same_facts(&self, facts: &[JsonValue], coordinates: &[JsonValue]) -> Result<(), OrganError> {
+    pub fn assert_same_facts(
+        &self,
+        facts: &[JsonValue],
+        coordinates: &[JsonValue],
+    ) -> Result<(), OrganError> {
         let mut shapes: Vec<JsonValue> = Vec::new();
         for coordinate in coordinates {
             shapes.push(self.strip_coordinate(&self.build_subject(facts, coordinate)));
         }
         for other in shapes.iter().skip(1) {
             if other != &shapes[0] {
-                return Err(r2_contract("主/对照 subject 除坐标字段外不一致：事实值被改动"));
+                return Err(r2_contract(
+                    "主/对照 subject 除坐标字段外不一致：事实值被改动",
+                ));
             }
         }
         Ok(())
@@ -573,9 +644,19 @@ impl Domain {
         }
     }
 
-    pub fn calculation(&self, rule_id: &str, message: &str, evidence: &[(String, JsonValue)], amount: Option<&str>) -> JsonValue {
+    pub fn calculation(
+        &self,
+        rule_id: &str,
+        message: &str,
+        evidence: &[(String, JsonValue)],
+        amount: Option<&str>,
+    ) -> JsonValue {
         let msg_or = |fallback: &str| -> String {
-            if message.is_empty() { fallback.to_string() } else { message.to_string() }
+            if message.is_empty() {
+                fallback.to_string()
+            } else {
+                message.to_string()
+            }
         };
         let Some(amount) = amount else {
             return JsonValue::obj(vec![
@@ -588,11 +669,15 @@ impl Domain {
         match self {
             Domain::IncomeTax => {
                 if rule_id.starts_with("tax.claim:") {
-                    let monthly = money(ev(evidence, "monthly_amount")).unwrap_or_else(|| "-".to_string());
+                    let monthly =
+                        money(ev(evidence, "monthly_amount")).unwrap_or_else(|| "-".to_string());
                     let months = ev_str_default(ev(evidence, "months_claimed"), "-");
                     return JsonValue::obj(vec![
                         ("formula", JsonValue::str("年额 = 月额 × 月数")),
-                        ("substitution", JsonValue::str(format!("{} × {} = {}", monthly, months, amount))),
+                        (
+                            "substitution",
+                            JsonValue::str(format!("{} × {} = {}", monthly, months, amount)),
+                        ),
                         (
                             "intermediate",
                             JsonValue::Array(vec![
@@ -606,14 +691,23 @@ impl Domain {
                     ]);
                 }
                 if rule_id.starts_with("tax.month:") {
-                    let cumulative = money(ev(evidence, "cumulative_tax")).unwrap_or_else(|| "-".to_string());
-                    let before = money(ev(evidence, "withheld_before")).unwrap_or_else(|| "-".to_string());
+                    let cumulative =
+                        money(ev(evidence, "cumulative_tax")).unwrap_or_else(|| "-".to_string());
+                    let before =
+                        money(ev(evidence, "withheld_before")).unwrap_or_else(|| "-".to_string());
                     let rate = ev_str_default(ev(evidence, "rate"), "-");
                     let quick = ev_str_default(ev(evidence, "quick_deduction"), "-");
-                    let taxable = money(ev(evidence, "cumulative_taxable")).unwrap_or_else(|| "-".to_string());
+                    let taxable = money(ev(evidence, "cumulative_taxable"))
+                        .unwrap_or_else(|| "-".to_string());
                     return JsonValue::obj(vec![
-                        ("formula", JsonValue::str("本期应预扣 = 累计应预扣 − 累计已预扣")),
-                        ("substitution", JsonValue::str(format!("{} − {} = {}", cumulative, before, amount))),
+                        (
+                            "formula",
+                            JsonValue::str("本期应预扣 = 累计应预扣 − 累计已预扣"),
+                        ),
+                        (
+                            "substitution",
+                            JsonValue::str(format!("{} − {} = {}", cumulative, before, amount)),
+                        ),
                         (
                             "intermediate",
                             JsonValue::Array(vec![
@@ -630,14 +724,21 @@ impl Domain {
                     ]);
                 }
                 if rule_id == "tax.settlement" {
-                    let taxable = money(ev(evidence, "cumulative_taxable_income")).unwrap_or_else(|| "-".to_string());
+                    let taxable = money(ev(evidence, "cumulative_taxable_income"))
+                        .unwrap_or_else(|| "-".to_string());
                     let rate = ev_str_default(ev(evidence, "rate"), "-");
                     let quick = ev_str_default(ev(evidence, "quick_deduction"), "-");
                     return JsonValue::obj(vec![
-                        ("formula", JsonValue::str("年应纳税额 = 应纳税所得额 × 税率 − 速算扣除数")),
+                        (
+                            "formula",
+                            JsonValue::str("年应纳税额 = 应纳税所得额 × 税率 − 速算扣除数"),
+                        ),
                         (
                             "substitution",
-                            JsonValue::str(format!("{} × {} − {} = {}", taxable, rate, quick, amount)),
+                            JsonValue::str(format!(
+                                "{} × {} − {} = {}",
+                                taxable, rate, quick, amount
+                            )),
                         ),
                         (
                             "intermediate",
@@ -653,10 +754,15 @@ impl Domain {
                     ]);
                 }
                 if rule_id == "tax.result" {
-                    let withheld = money(ev(evidence, "withheld_total")).unwrap_or_else(|| "-".to_string());
-                    let refund = money(ev(evidence, "refund_or_owe")).unwrap_or_else(|| "-".to_string());
+                    let withheld =
+                        money(ev(evidence, "withheld_total")).unwrap_or_else(|| "-".to_string());
+                    let refund =
+                        money(ev(evidence, "refund_or_owe")).unwrap_or_else(|| "-".to_string());
                     return JsonValue::obj(vec![
-                        ("formula", JsonValue::str("应纳税额 = 已预扣合计 + 应退/应补")),
+                        (
+                            "formula",
+                            JsonValue::str("应纳税额 = 已预扣合计 + 应退/应补"),
+                        ),
                         (
                             "substitution",
                             JsonValue::str(format!("{} + {} = {}", withheld, refund, amount)),
@@ -675,7 +781,10 @@ impl Domain {
                 }
                 JsonValue::obj(vec![
                     ("formula", JsonValue::str("器官记录")),
-                    ("substitution", JsonValue::str(msg_or("见器官记录与条款锚点"))),
+                    (
+                        "substitution",
+                        JsonValue::str(msg_or("见器官记录与条款锚点")),
+                    ),
                     ("result", JsonValue::str(amount)),
                     ("rounding", JsonValue::str("ROUND_HALF_UP")),
                 ])
@@ -687,7 +796,8 @@ impl Domain {
                 };
                 let base = money(ev(evidence, "basis_wage")).unwrap_or_else(|| "-".to_string());
                 let years = ev_str_default(ev(evidence, "years_used"), "-");
-                let monthly_avg = money(ev(evidence, "monthly_wage_avg")).unwrap_or_else(|| "-".to_string());
+                let monthly_avg =
+                    money(ev(evidence, "monthly_wage_avg")).unwrap_or_else(|| "-".to_string());
                 let cap_applied = ev_str_default(ev(evidence, "cap_applied"), "-");
                 let mut intermediate: Vec<JsonValue> = vec![
                     JsonValue::str(format!("formula={}", formula)),
@@ -700,10 +810,18 @@ impl Domain {
                     let extra = residual(amount, &base, &years);
                     intermediate.push(JsonValue::str(format!("notice_pay={}", extra)));
                     return JsonValue::obj(vec![
-                        ("formula", JsonValue::str("经济补偿 = 封顶后基数 × 工作年限 + 代通知金（上一个月工资）")),
+                        (
+                            "formula",
+                            JsonValue::str(
+                                "经济补偿 = 封顶后基数 × 工作年限 + 代通知金（上一个月工资）",
+                            ),
+                        ),
                         (
                             "substitution",
-                            JsonValue::str(format!("{} × {} + {} = {}", base, years, extra, amount)),
+                            JsonValue::str(format!(
+                                "{} × {} + {} = {}",
+                                base, years, extra, amount
+                            )),
                         ),
                         ("intermediate", JsonValue::Array(intermediate)),
                         ("result", JsonValue::str(amount)),
@@ -712,8 +830,14 @@ impl Domain {
                 }
                 if formula == "N" {
                     return JsonValue::obj(vec![
-                        ("formula", JsonValue::str("经济补偿 = 封顶后基数 × 工作年限")),
-                        ("substitution", JsonValue::str(format!("{} × {} = {}", base, years, amount))),
+                        (
+                            "formula",
+                            JsonValue::str("经济补偿 = 封顶后基数 × 工作年限"),
+                        ),
+                        (
+                            "substitution",
+                            JsonValue::str(format!("{} × {} = {}", base, years, amount)),
+                        ),
                         ("intermediate", JsonValue::Array(intermediate)),
                         ("result", JsonValue::str(amount)),
                         ("rounding", JsonValue::str("ROUND_HALF_UP")),
@@ -721,8 +845,14 @@ impl Domain {
                 }
                 if formula == "2N" {
                     return JsonValue::obj(vec![
-                        ("formula", JsonValue::str("赔偿金 = 封顶后基数 × 工作年限 × 赔偿金倍数")),
-                        ("substitution", JsonValue::str(format!("{} × {} × 2 = {}", base, years, amount))),
+                        (
+                            "formula",
+                            JsonValue::str("赔偿金 = 封顶后基数 × 工作年限 × 赔偿金倍数"),
+                        ),
+                        (
+                            "substitution",
+                            JsonValue::str(format!("{} × {} × 2 = {}", base, years, amount)),
+                        ),
                         ("intermediate", JsonValue::Array(intermediate)),
                         ("result", JsonValue::str(amount)),
                         ("rounding", JsonValue::str("ROUND_HALF_UP")),
@@ -730,7 +860,10 @@ impl Domain {
                 }
                 JsonValue::obj(vec![
                     ("formula", JsonValue::str("器官记录")),
-                    ("substitution", JsonValue::str(msg_or("见器官记录与条款锚点"))),
+                    (
+                        "substitution",
+                        JsonValue::str(msg_or("见器官记录与条款锚点")),
+                    ),
                     ("result", JsonValue::str(amount)),
                     ("rounding", JsonValue::str("ROUND_HALF_UP")),
                 ])
@@ -738,7 +871,12 @@ impl Domain {
         }
     }
 
-    pub fn classify(&self, primary: &JsonValue, contrast: &JsonValue, masked: bool) -> (String, String, String) {
+    pub fn classify(
+        &self,
+        primary: &JsonValue,
+        contrast: &JsonValue,
+        masked: bool,
+    ) -> (String, String, String) {
         if masked {
             return (
                 "unchanged".to_string(),
@@ -755,11 +893,21 @@ impl Domain {
                 (Some(a), Some(b)) => a.cmp_val(&b) == Ordering::Equal,
                 _ => false,
             };
-            let pv = primary.get("verdict").and_then(|v| v.as_str()).unwrap_or("");
-            let cv = contrast.get("verdict").and_then(|v| v.as_str()).unwrap_or("");
+            let pv = primary
+                .get("verdict")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let cv = contrast
+                .get("verdict")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             if same_amount {
                 if pv == cv {
-                    return ("unchanged".to_string(), "none".to_string(), "两侧金额与结论一致，无差异。".to_string());
+                    return (
+                        "unchanged".to_string(),
+                        "none".to_string(),
+                        "两侧金额与结论一致，无差异。".to_string(),
+                    );
                 }
                 return (
                     "conclusion_changed".to_string(),
@@ -767,13 +915,19 @@ impl Domain {
                     format!("两侧金额相同但结论不同：{} → {}。", pv, cv),
                 );
             }
-            let delta = money_delta_str(Some(left_s), Some(right_s)).unwrap_or_else(|| "-".to_string());
+            let delta =
+                money_delta_str(Some(left_s), Some(right_s)).unwrap_or_else(|| "-".to_string());
             let out = match self {
                 Domain::IncomeTax => {
-                    let organ_id = primary.get("organ_record_id").and_then(|v| v.as_str()).unwrap_or("");
+                    let organ_id = primary
+                        .get("organ_record_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
                     if organ_id.starts_with("tax.claim:") {
-                        let monthly_left = money(obj_ev(primary, "monthly_amount")).unwrap_or_else(|| left_s.to_string());
-                        let monthly_right = money(obj_ev(contrast, "monthly_amount")).unwrap_or_else(|| right_s.to_string());
+                        let monthly_left = money(obj_ev(primary, "monthly_amount"))
+                            .unwrap_or_else(|| left_s.to_string());
+                        let monthly_right = money(obj_ev(contrast, "monthly_amount"))
+                            .unwrap_or_else(|| right_s.to_string());
                         (
                             "rule_parameter_changed".to_string(),
                             "rule_parameter_changed".to_string(),
@@ -794,8 +948,10 @@ impl Domain {
                     }
                 }
                 Domain::Labor => {
-                    let base_left = money(obj_ev(primary, "basis_wage")).unwrap_or_else(|| left_s.to_string());
-                    let base_right = money(obj_ev(contrast, "basis_wage")).unwrap_or_else(|| right_s.to_string());
+                    let base_left =
+                        money(obj_ev(primary, "basis_wage")).unwrap_or_else(|| left_s.to_string());
+                    let base_right = money(obj_ev(contrast, "basis_wage"))
+                        .unwrap_or_else(|| right_s.to_string());
                     let years = match obj_ev(primary, "years_used").filter(|v| v.truthy()) {
                         Some(v) => py_str(v),
                         None => match obj_ev(contrast, "years_used").filter(|v| v.truthy()) {
@@ -803,7 +959,8 @@ impl Domain {
                             None => "-".to_string(),
                         },
                     };
-                    let base_delta = money_delta_str(Some(&base_left), Some(&base_right)).unwrap_or_else(|| "-".to_string());
+                    let base_delta = money_delta_str(Some(&base_left), Some(&base_right))
+                        .unwrap_or_else(|| "-".to_string());
                     (
                         "downstream_amount_changed".to_string(),
                         "rule_parameter_changed".to_string(),
@@ -816,10 +973,19 @@ impl Domain {
             };
             return out;
         }
-        ("unchanged".to_string(), "none".to_string(), "至少一侧无金额，不比较金额差。".to_string())
+        (
+            "unchanged".to_string(),
+            "none".to_string(),
+            "至少一侧无金额，不比较金额差。".to_string(),
+        )
     }
 
-    pub fn difference_basis(&self, record: &JsonValue, coordinate: &JsonValue, basis: &Basis) -> Result<JsonValue, OrganError> {
+    pub fn difference_basis(
+        &self,
+        record: &JsonValue,
+        coordinate: &JsonValue,
+        basis: &Basis,
+    ) -> Result<JsonValue, OrganError> {
         match self {
             Domain::IncomeTax => {
                 let Some(JsonValue::Object(pairs)) = record.get("basis_ref") else {
@@ -829,7 +995,10 @@ impl Domain {
             }
             Domain::Labor => {
                 let anchor = basis.anchor("LCL-47")?;
-                let ruleset = coordinate.get("ruleset").cloned().unwrap_or(JsonValue::Null);
+                let ruleset = coordinate
+                    .get("ruleset")
+                    .cloned()
+                    .unwrap_or(JsonValue::Null);
                 let path = format!(
                     "{}；规则包 {}（pack_version={}，pack_sha256={}）",
                     anchor.path,
@@ -838,9 +1007,15 @@ impl Domain {
                     get_str_default(&ruleset, "pack_sha256", "None"),
                 );
                 let mut ref_pairs: Vec<(String, JsonValue)> = vec![
-                    ("clause_id".to_string(), JsonValue::str(anchor.clause_id.clone())),
+                    (
+                        "clause_id".to_string(),
+                        JsonValue::str(anchor.clause_id.clone()),
+                    ),
                     ("path".to_string(), JsonValue::str(path)),
-                    ("version".to_string(), JsonValue::str(anchor.version.clone())),
+                    (
+                        "version".to_string(),
+                        JsonValue::str(anchor.version.clone()),
+                    ),
                     ("status".to_string(), JsonValue::str("verified")),
                 ];
                 if !anchor.text.is_empty() {
@@ -875,15 +1050,21 @@ impl Domain {
                         };
                     }
                 }
-                Err(r2_contract("labor-entitlement 未产出 labor.severance，无法复算经济补偿"))
+                Err(r2_contract(
+                    "labor-entitlement 未产出 labor.severance，无法复算经济补偿",
+                ))
             }
         }
     }
 
     pub fn applicability(&self, matter: &JsonValue) -> JsonValue {
         let event = matter.get("event").cloned().unwrap_or(JsonValue::Null);
-        let coords = matter.get("coordinates").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
-        let primary = coords.get(0).cloned().unwrap_or(JsonValue::Null);
+        let coords = matter
+            .get("coordinates")
+            .and_then(|v| v.as_array())
+            .map(|a| a.to_vec())
+            .unwrap_or_default();
+        let primary = coords.first().cloned().unwrap_or(JsonValue::Null);
         let contrast = coords.get(1).cloned().unwrap_or(JsonValue::Null);
         let event_date = py_str(event.get("event_date").unwrap_or(&JsonValue::Null));
         let event_region = py_str(event.get("region").unwrap_or(&JsonValue::Null));
@@ -1005,13 +1186,19 @@ fn verify_identities_income(coordinates: &[JsonValue]) -> Result<(), OrganError>
     let mut entries: Vec<(i64, JsonValue)> = Vec::new();
     if let Some(items) = manifest.get("packs").and_then(|v| v.as_array()) {
         for e in items {
-            entries.push((e.get("year").and_then(|v| v.as_i64()).unwrap_or(0), e.clone()));
+            entries.push((
+                e.get("year").and_then(|v| v.as_i64()).unwrap_or(0),
+                e.clone(),
+            ));
         }
     }
     for (index, coordinate) in coordinates.iter().enumerate() {
         let ruleset = coordinate.get("ruleset");
         if ruleset.map_or(true, |v| v.as_object().is_none()) {
-            return Err(r2_contract(format!("coordinates[{}] 缺少 ruleset 身份", index)));
+            return Err(r2_contract(format!(
+                "coordinates[{}] 缺少 ruleset 身份",
+                index
+            )));
         }
         let ruleset = ruleset.unwrap();
         let pack_id = ruleset.get("pack_id");
@@ -1024,10 +1211,18 @@ fn verify_identities_income(coordinates: &[JsonValue]) -> Result<(), OrganError>
         }
         let year = match coordinate.get("year") {
             Some(JsonValue::Int(y)) => *y,
-            _ => return Err(r2_input(format!("coordinates[{}].year 无已注册规则包", index))),
+            _ => {
+                return Err(r2_input(format!(
+                    "coordinates[{}].year 无已注册规则包",
+                    index
+                )))
+            }
         };
         let Some(entry) = entries.iter().find(|(y, _)| *y == year).map(|(_, e)| e) else {
-            return Err(r2_input(format!("coordinates[{}].year 无已注册规则包", index)));
+            return Err(r2_input(format!(
+                "coordinates[{}].year 无已注册规则包",
+                index
+            )));
         };
         let pack_file = ruleset.get("pack_file");
         let entry_file = entry.get("file");
@@ -1050,12 +1245,18 @@ fn verify_identities_income(coordinates: &[JsonValue]) -> Result<(), OrganError>
         }
         let file_name = entry_file.and_then(|v| v.as_str()).unwrap_or("");
         let Some(text) = data::file("income-tax", file_name) else {
-            return Err(r2_contract(format!("随包规则包 {} 字节与 manifest 登记不符", file_name)));
+            return Err(r2_contract(format!(
+                "随包规则包 {} 字节与 manifest 登记不符",
+                file_name
+            )));
         };
         let actual = sha256_hex_bytes(text.as_bytes());
         let expected = entry.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
         if actual != expected {
-            return Err(r2_contract(format!("随包规则包 {} 字节与 manifest 登记不符", file_name)));
+            return Err(r2_contract(format!(
+                "随包规则包 {} 字节与 manifest 登记不符",
+                file_name
+            )));
         }
         let pack_sha = ruleset.get("pack_sha256");
         if pack_sha.and_then(|v| v.as_str()) != Some(actual.as_str()) {
@@ -1075,7 +1276,10 @@ fn verify_identities_labor(coordinates: &[JsonValue]) -> Result<(), OrganError> 
     for (index, coordinate) in coordinates.iter().enumerate() {
         let ruleset = coordinate.get("ruleset");
         if ruleset.map_or(true, |v| v.as_object().is_none()) {
-            return Err(r2_contract(format!("coordinates[{}] 缺少 ruleset 身份", index)));
+            return Err(r2_contract(format!(
+                "coordinates[{}] 缺少 ruleset 身份",
+                index
+            )));
         }
         let ruleset = ruleset.unwrap();
         let pack_id = ruleset.get("pack_id");
@@ -1088,7 +1292,11 @@ fn verify_identities_labor(coordinates: &[JsonValue]) -> Result<(), OrganError> 
         }
         let region = coordinate.get("region");
         let year = coordinate.get("year").and_then(|v| v.as_i64()).unwrap_or(0);
-        let expected = format!("ruleset-{}-{}.json", py_str(region.unwrap_or(&JsonValue::Null)), year);
+        let expected = format!(
+            "ruleset-{}-{}.json",
+            py_str(region.unwrap_or(&JsonValue::Null)),
+            year
+        );
         let file_entry = files.get(&expected);
         if file_entry.is_none() {
             return Err(r2_input(format!(
@@ -1115,12 +1323,22 @@ fn verify_identities_labor(coordinates: &[JsonValue]) -> Result<(), OrganError> 
             )));
         }
         let Some(text) = data::file("labor-entitlement", &expected) else {
-            return Err(r2_contract(format!("随包规则包 {} 字节与 manifest 登记不符", expected)));
+            return Err(r2_contract(format!(
+                "随包规则包 {} 字节与 manifest 登记不符",
+                expected
+            )));
         };
         let actual = sha256_hex_bytes(text.as_bytes());
-        let expected_sha = file_entry.unwrap().get("sha256").and_then(|v| v.as_str()).unwrap_or("");
+        let expected_sha = file_entry
+            .unwrap()
+            .get("sha256")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         if actual != expected_sha {
-            return Err(r2_contract(format!("随包规则包 {} 字节与 manifest 登记不符", expected)));
+            return Err(r2_contract(format!(
+                "随包规则包 {} 字节与 manifest 登记不符",
+                expected
+            )));
         }
         let pack_sha = ruleset.get("pack_sha256");
         if pack_sha.and_then(|v| v.as_str()) != Some(actual.as_str()) {
@@ -1134,7 +1352,10 @@ fn verify_identities_labor(coordinates: &[JsonValue]) -> Result<(), OrganError> 
 }
 
 pub fn get_domain(pack_id: Option<&JsonValue>) -> Result<Domain, OrganError> {
-    match pack_id.and_then(|v| v.as_str()).and_then(Domain::from_pack_id) {
+    match pack_id
+        .and_then(|v| v.as_str())
+        .and_then(Domain::from_pack_id)
+    {
         Some(d) => Ok(d),
         None => Err(r2_contract(format!(
             "ruleset.pack_id={} 不是已注册的领域适配器（允许：{}）",
@@ -1146,10 +1367,14 @@ pub fn get_domain(pack_id: Option<&JsonValue>) -> Result<Domain, OrganError> {
 
 pub fn shared_pack_id(coordinates: Option<&JsonValue>) -> Result<String, OrganError> {
     let Some(JsonValue::Array(list)) = coordinates else {
-        return Err(r2_input("coordinates 必须恰好 2 项（[0]=主坐标，[1]=对照坐标）"));
+        return Err(r2_input(
+            "coordinates 必须恰好 2 项（[0]=主坐标，[1]=对照坐标）",
+        ));
     };
     if list.len() != 2 {
-        return Err(r2_input("coordinates 必须恰好 2 项（[0]=主坐标，[1]=对照坐标）"));
+        return Err(r2_input(
+            "coordinates 必须恰好 2 项（[0]=主坐标，[1]=对照坐标）",
+        ));
     }
     let mut pack_ids: Vec<String> = Vec::new();
     for (index, coordinate) in list.iter().enumerate() {
@@ -1158,7 +1383,10 @@ pub fn shared_pack_id(coordinates: Option<&JsonValue>) -> Result<String, OrganEr
         }
         let ruleset = coordinate.get("ruleset");
         if ruleset.map_or(true, |v| v.as_object().is_none()) {
-            return Err(r2_contract(format!("coordinates[{}] 缺少 ruleset 身份", index)));
+            return Err(r2_contract(format!(
+                "coordinates[{}] 缺少 ruleset 身份",
+                index
+            )));
         }
         let pack_id = ruleset.unwrap().get("pack_id");
         match pack_id {

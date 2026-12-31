@@ -1,7 +1,9 @@
 //! R2 canonical JSON, hash chain, safeId and money helpers (port of r2/canon.py).
 
 use clauseproof_core::pydec::PyDec;
-use organ_core::json::{format_float_python, py_float_repr, py_repr_str, py_str, write_py_string, JsonValue};
+use organ_core::json::{
+    format_float_python, py_float_repr, py_repr_str, py_str, write_py_string, JsonValue,
+};
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
@@ -109,7 +111,9 @@ fn date_re() -> &'static Regex {
 }
 
 pub fn is_safe_id(value: Option<&JsonValue>) -> bool {
-    let Some(JsonValue::Str(s)) = value else { return false };
+    let Some(JsonValue::Str(s)) = value else {
+        return false;
+    };
     if !safe_id_re().is_match(s) {
         return false;
     }
@@ -137,7 +141,13 @@ pub fn valid_iso_date(s: &str) -> bool {
     let max_d = match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        _ => if leap { 29 } else { 28 },
+        _ => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
     };
     d <= max_d
 }
@@ -164,7 +174,13 @@ fn dec_of_value(v: &JsonValue) -> Option<PyDec> {
         JsonValue::Int(i) => i.to_string(),
         JsonValue::BigInt(s) => s.clone(),
         JsonValue::Float(f) => py_float_repr(*f),
-        JsonValue::Bool(b) => if *b { "True".to_string() } else { "False".to_string() },
+        JsonValue::Bool(b) => {
+            if *b {
+                "True".to_string()
+            } else {
+                "False".to_string()
+            }
+        }
         other => py_str(other),
     };
     PyDec::parse(text.trim())

@@ -33,38 +33,84 @@ const MONTHS_PER_YEAR: i64 = 12;
 const STATUS_VERIFIED: &str = "已核对";
 const STATUS_PENDING: &str = "待核对";
 const TOP_FIELDS: [&str; 8] = [
-    "year", "months", "uniform_month", "month_count", "social",
-    "special_additional_claims", "bonus_income", "settlement",
+    "year",
+    "months",
+    "uniform_month",
+    "month_count",
+    "social",
+    "special_additional_claims",
+    "bonus_income",
+    "settlement",
 ];
 const MONTH_FIELDS: [&str; 5] = [
-    "gross", "tax_free", "special_deduction", "special_additional_deduction", "other_deduction",
+    "gross",
+    "tax_free",
+    "special_deduction",
+    "special_additional_deduction",
+    "other_deduction",
 ];
 const SETTLEMENT_FIELDS: [&str; 5] = [
-    "annual_gross", "annual_special_deduction", "annual_special_additional_deduction",
-    "annual_other_deduction", "withheld_total",
+    "annual_gross",
+    "annual_special_deduction",
+    "annual_special_additional_deduction",
+    "annual_other_deduction",
+    "withheld_total",
 ];
 const CLAIM_FIELDS: [&str; 11] = [
-    "item", "children", "share_ratio", "kind", "months", "tier", "only_child",
-    "monthly_amount", "other_shared_amounts", "self_paid_total", "note",
+    "item",
+    "children",
+    "share_ratio",
+    "kind",
+    "months",
+    "tier",
+    "only_child",
+    "monthly_amount",
+    "other_shared_amounts",
+    "self_paid_total",
+    "note",
 ];
-const CLAIM_DECIMAL_FIELDS: [&str; 4] = ["children", "share_ratio", "monthly_amount", "self_paid_total"];
+const CLAIM_DECIMAL_FIELDS: [&str; 4] = [
+    "children",
+    "share_ratio",
+    "monthly_amount",
+    "self_paid_total",
+];
 const REQUIRED_TOP_KEYS: [&str; 9] = [
-    "schema_version", "year", "review", "notes", "sources", "withholding",
-    "rate_tables", "bonus", "special_deductions",
+    "schema_version",
+    "year",
+    "review",
+    "notes",
+    "sources",
+    "withholding",
+    "rate_tables",
+    "bonus",
+    "special_deductions",
 ];
-const REVIEW_FIELDS: [&str; 5] = ["reviewed_at", "next_review", "basis_year", "carry_forward_years", "scope_note"];
+const REVIEW_FIELDS: [&str; 5] = [
+    "reviewed_at",
+    "next_review",
+    "basis_year",
+    "carry_forward_years",
+    "scope_note",
+];
 const RATE_TABLE_FIELDS: [&str; 2] = ["comprehensive_annual", "monthly_converted"];
 
 const KNOWN_ITEMS: [&str; 7] = [
-    "child_education", "infant_care", "continue_education", "serious_illness",
-    "housing_loan", "housing_rent", "support_elderly",
+    "child_education",
+    "infant_care",
+    "continue_education",
+    "serious_illness",
+    "housing_loan",
+    "housing_rent",
+    "support_elderly",
 ];
 const EDUCATION_KINDS: [&str; 2] = ["academic", "vocational"];
 const STAGE_BOTH: &str = "withholding_and_settlement";
 const STAGE_SETTLEMENT_ONLY: &str = "settlement_only";
 const SCHEME_SEPARATE: &str = "separate";
 const SCHEME_COMBINED: &str = "combined";
-const TRAP_NOTE: &str = "区间内多发奖金 → 税后到手反而少于区间左端点处（税率表机制客观呈现，非避税建议）";
+const TRAP_NOTE: &str =
+    "区间内多发奖金 → 税后到手反而少于区间左端点处（税率表机制客观呈现，非避税建议）";
 
 // ------------------------------------------------------------------ helpers
 
@@ -81,7 +127,14 @@ fn quote(s: &str) -> String {
 }
 
 fn list_repr(items: &[String]) -> String {
-    format!("[{}]", items.iter().map(|s| py_repr_str(s)).collect::<Vec<_>>().join(", "))
+    format!(
+        "[{}]",
+        items
+            .iter()
+            .map(|s| py_repr_str(s))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
 }
 
 fn get_str_default(v: &JsonValue, key: &str, default: &str) -> String {
@@ -92,7 +145,7 @@ fn get_str_default(v: &JsonValue, key: &str, default: &str) -> String {
 }
 
 fn truthy_opt(v: Option<&JsonValue>) -> bool {
-    v.map_or(false, |x| x.truthy())
+    v.is_some_and(|x| x.truthy())
 }
 
 fn obj_pairs(v: &JsonValue) -> Vec<(String, JsonValue)> {
@@ -106,12 +159,16 @@ fn to_dec_raw(value: &JsonValue, where_: &str) -> Result<PyDec, String> {
     match value {
         JsonValue::Bool(_) => Err(format!("{}: 布尔值不能作为金额/税率", where_)),
         JsonValue::Int(i) => Ok(PyDec::from_i64(*i)),
-        JsonValue::BigInt(s) => PyDec::parse(s).ok_or_else(|| format!("{}: 非法数值 {}", where_, quote(s))),
+        JsonValue::BigInt(s) => {
+            PyDec::parse(s).ok_or_else(|| format!("{}: 非法数值 {}", where_, quote(s)))
+        }
         JsonValue::Float(f) => {
             let text = py_float_repr(*f);
             PyDec::parse(&text).ok_or_else(|| format!("{}: 非法数值 {}", where_, text))
         }
-        JsonValue::Str(s) => PyDec::parse(s.trim()).ok_or_else(|| format!("{}: 非法数值 {}", where_, quote(s))),
+        JsonValue::Str(s) => {
+            PyDec::parse(s.trim()).ok_or_else(|| format!("{}: 非法数值 {}", where_, quote(s)))
+        }
         other => Err(format!("{}: 非法数值类型 {}", where_, other.type_name())),
     }
 }
@@ -234,7 +291,13 @@ fn valid_iso_date(s: &str) -> bool {
     let max_d = match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        _ => if leap { 29 } else { 28 },
+        _ => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
     };
     d <= max_d
 }
@@ -245,7 +308,11 @@ fn parse_iso_date(value: Option<&JsonValue>, where_: &str) -> Result<String, Org
             if valid_iso_date(s) {
                 Ok(s.clone())
             } else {
-                Err(serr(format!("{}: 日期格式非法 {}（要求 YYYY-MM-DD）", where_, quote(s))))
+                Err(serr(format!(
+                    "{}: 日期格式非法 {}（要求 YYYY-MM-DD）",
+                    where_,
+                    quote(s)
+                )))
             }
         }
         _ => Err(serr(format!("{}: 必须为 YYYY-MM-DD 字符串", where_))),
@@ -287,7 +354,10 @@ fn normalize_status(node: &JsonValue) -> Result<String, OrganError> {
         None => Ok(STATUS_PENDING.to_string()),
         Some(v) => match v.as_str() {
             Some(s) if s == STATUS_VERIFIED || s == STATUS_PENDING => Ok(s.to_string()),
-            _ => Err(serr(format!("非法 status {}（允许：('已核对', '待核对')）", v.py_repr()))),
+            _ => Err(serr(format!(
+                "非法 status {}（允许：('已核对', '待核对')）",
+                v.py_repr()
+            ))),
         },
     }
 }
@@ -299,7 +369,11 @@ fn iter_value_nodes<'a>(obj: &'a JsonValue, path: &str, out: &mut Vec<(String, &
             return;
         }
         for (key, child) in obj.as_object().unwrap() {
-            let cp = if path.is_empty() { key.clone() } else { format!("{}.{}", path, key) };
+            let cp = if path.is_empty() {
+                key.clone()
+            } else {
+                format!("{}.{}", path, key)
+            };
             iter_value_nodes(child, &cp, out);
         }
     } else if let Some(items) = obj.as_array() {
@@ -348,10 +422,13 @@ fn validate_value_nodes(raw: &JsonValue) -> Result<(), OrganError> {
     iter_value_nodes(raw, "", &mut nodes);
     let mut problems: Vec<String> = Vec::new();
     for (path, node) in nodes {
-        let val_ok = match node.get("value") {
-            Some(JsonValue::Int(_)) | Some(JsonValue::BigInt(_)) | Some(JsonValue::Float(_)) | Some(JsonValue::Str(_)) => true,
-            _ => false,
-        };
+        let val_ok = matches!(
+            node.get("value"),
+            Some(JsonValue::Int(_))
+                | Some(JsonValue::BigInt(_))
+                | Some(JsonValue::Float(_))
+                | Some(JsonValue::Str(_))
+        );
         if !val_ok {
             problems.push(format!("{}: value 缺失或类型非法", path));
             continue;
@@ -396,7 +473,10 @@ fn parse_rate_table(rows: Option<&JsonValue>, table: &str) -> Result<Vec<Bracket
             None => return Err(serr(format!("{}: 缺少 upper", where_))),
         };
         let rate = to_dec_schema(row.get("rate").unwrap(), &format!("{}.rate", where_))?;
-        let quick = to_dec_schema(row.get("quick_deduction").unwrap(), &format!("{}.quick_deduction", where_))?;
+        let quick = to_dec_schema(
+            row.get("quick_deduction").unwrap(),
+            &format!("{}.quick_deduction", where_),
+        )?;
         let prev_match = match &prev_upper {
             Some(p) => p == &lower,
             None => false,
@@ -426,12 +506,21 @@ fn parse_rate_table(rows: Option<&JsonValue>, table: &str) -> Result<Vec<Bracket
         let zero = PyDec::zero();
         let one = PyDec::from_i64(1);
         if !(rate.cmp_val(&zero) == Ordering::Greater && rate.cmp_val(&one) == Ordering::Less) {
-            return Err(serr(format!("{}: 税率 {} 必须在 (0,1) 区间", where_, rate.to_py_str())));
+            return Err(serr(format!(
+                "{}: 税率 {} 必须在 (0,1) 区间",
+                where_,
+                rate.to_py_str()
+            )));
         }
         if quick.cmp_val(&zero) == Ordering::Less {
             return Err(serr(format!("{}: 速算扣除数不能为负", where_)));
         }
-        brackets.push(Bracket { lower, upper: upper.clone(), rate, quick_deduction: quick });
+        brackets.push(Bracket {
+            lower,
+            upper: upper.clone(),
+            rate,
+            quick_deduction: quick,
+        });
         prev_upper = upper;
         let upper_none = prev_upper.is_none();
         if upper_none && i != last_index {
@@ -439,7 +528,10 @@ fn parse_rate_table(rows: Option<&JsonValue>, table: &str) -> Result<Vec<Bracket
         }
     }
     if brackets.last().map_or(true, |b| b.upper.is_some()) {
-        return Err(serr(format!("rate_tables.{}: 末级必须上不封顶（upper=null）", table)));
+        return Err(serr(format!(
+            "rate_tables.{}: 末级必须上不封顶（upper=null）",
+            table
+        )));
     }
     Ok(brackets)
 }
@@ -462,7 +554,10 @@ fn validate_ruleset(raw: &JsonValue, expected_year: Option<i64>) -> Result<(), O
     };
     if let Some(exp) = expected_year {
         if year != exp {
-            return Err(serr(format!("文件内 year={} 与请求年度 {} 不一致", year, exp)));
+            return Err(serr(format!(
+                "文件内 year={} 与请求年度 {} 不一致",
+                year, exp
+            )));
         }
     }
     validate_review(raw)?;
@@ -470,7 +565,8 @@ fn validate_ruleset(raw: &JsonValue, expected_year: Option<i64>) -> Result<(), O
     match sources {
         Some(JsonValue::Array(items)) if !items.is_empty() => {
             for (i, src) in items.iter().enumerate() {
-                if src.as_object().is_none() || !src.contains_key("id") || !src.contains_key("doc") {
+                if src.as_object().is_none() || !src.contains_key("id") || !src.contains_key("doc")
+                {
                     return Err(serr(format!("sources[{}]: 必须含 id 与 doc", i)));
                 }
                 match src.get("status").and_then(|v| v.as_str()) {
@@ -478,9 +574,15 @@ fn validate_ruleset(raw: &JsonValue, expected_year: Option<i64>) -> Result<(), O
                     _ => return Err(serr(format!("sources[{}]: status 非法", i))),
                 }
                 if !src.contains_key("reviewed_at") {
-                    return Err(serr(format!("sources[{}]: 缺少 reviewed_at（核对日期）", i)));
+                    return Err(serr(format!(
+                        "sources[{}]: 缺少 reviewed_at（核对日期）",
+                        i
+                    )));
                 }
-                parse_iso_date(src.get("reviewed_at"), &format!("sources[{}].reviewed_at", i))?;
+                parse_iso_date(
+                    src.get("reviewed_at"),
+                    &format!("sources[{}].reviewed_at", i),
+                )?;
             }
         }
         _ => return Err(serr("sources 必须为非空数组")),
@@ -496,14 +598,21 @@ fn validate_ruleset(raw: &JsonValue, expected_year: Option<i64>) -> Result<(), O
         }
     }
     let withholding = raw.get("withholding");
-    if withholding.map_or(true, |v| v.as_object().is_none() || !v.contains_key("monthly_standard_deduction")) {
+    if withholding.map_or(true, |v| {
+        v.as_object().is_none() || !v.contains_key("monthly_standard_deduction")
+    }) {
         return Err(serr("withholding 缺少 monthly_standard_deduction"));
     }
     let sd = raw.get("special_deductions");
     if sd.map_or(true, |v| v.as_object().is_none()) {
         return Err(serr("special_deductions 必须为对象"));
     }
-    if sd.unwrap().get("housing_loan_vs_rent").and_then(|v| v.as_str()) != Some("mutually_exclusive") {
+    if sd
+        .unwrap()
+        .get("housing_loan_vs_rent")
+        .and_then(|v| v.as_str())
+        != Some("mutually_exclusive")
+    {
         return Err(serr(
             "special_deductions.housing_loan_vs_rent 必须显式为 mutually_exclusive（房贷利息与住房租金互斥，规则不许省略）"
         ));
@@ -512,13 +621,21 @@ fn validate_ruleset(raw: &JsonValue, expected_year: Option<i64>) -> Result<(), O
     Ok(())
 }
 
-fn build_ruleset(raw: &'static JsonValue, expected_year: Option<i64>) -> Result<Ruleset, OrganError> {
+fn build_ruleset(
+    raw: &'static JsonValue,
+    expected_year: Option<i64>,
+) -> Result<Ruleset, OrganError> {
     validate_ruleset(raw, expected_year)?;
     let year = raw.get("year").and_then(|v| v.as_i64()).unwrap_or(0);
     let rt = raw.get("rate_tables").unwrap();
     let comprehensive = parse_rate_table(rt.get("comprehensive_annual"), "comprehensive_annual")?;
     let monthly = parse_rate_table(rt.get("monthly_converted"), "monthly_converted")?;
-    Ok(Ruleset { year, data: raw, comprehensive_brackets: comprehensive, monthly_brackets: monthly })
+    Ok(Ruleset {
+        year,
+        data: raw,
+        comprehensive_brackets: comprehensive,
+        monthly_brackets: monthly,
+    })
 }
 
 struct StatusReport {
@@ -528,28 +645,41 @@ struct StatusReport {
 
 fn status_report(ruleset: &Ruleset) -> Result<StatusReport, OrganError> {
     let mut pending_paths: Vec<String> = Vec::new();
-    let mut count = |path: String, node: &JsonValue, pending: &mut Vec<String>| -> Result<(), OrganError> {
-        if normalize_status(node)? == STATUS_VERIFIED {
-            Ok(())
-        } else {
-            pending.push(path);
-            Ok(())
-        }
-    };
+    let count =
+        |path: String, node: &JsonValue, pending: &mut Vec<String>| -> Result<(), OrganError> {
+            if normalize_status(node)? == STATUS_VERIFIED {
+                Ok(())
+            } else {
+                pending.push(path);
+                Ok(())
+            }
+        };
     let mut nodes = Vec::new();
     iter_value_nodes(ruleset.data, "", &mut nodes);
     for (path, node) in nodes {
         count(path, node, &mut pending_paths)?;
     }
     for table in RATE_TABLE_FIELDS {
-        if let Some(rows) = ruleset.data.get("rate_tables").and_then(|rt| rt.get(table)).and_then(|v| v.as_array()) {
+        if let Some(rows) = ruleset
+            .data
+            .get("rate_tables")
+            .and_then(|rt| rt.get(table))
+            .and_then(|v| v.as_array())
+        {
             for (i, row) in rows.iter().enumerate() {
-                count(format!("rate_tables.{}[{}]", table, i), row, &mut pending_paths)?;
+                count(
+                    format!("rate_tables.{}[{}]", table, i),
+                    row,
+                    &mut pending_paths,
+                )?;
             }
         }
     }
     pending_paths.sort();
-    Ok(StatusReport { pending: pending_paths.len() as i64, pending_paths })
+    Ok(StatusReport {
+        pending: pending_paths.len() as i64,
+        pending_paths,
+    })
 }
 
 fn manifest() -> &'static JsonValue {
@@ -576,9 +706,19 @@ fn ruleset_for(year: i64) -> Result<Ruleset, OrganError> {
             let text = if avail.is_empty() {
                 "无".to_string()
             } else {
-                format!("[{}]", avail.iter().map(|y| y.to_string()).collect::<Vec<_>>().join(", "))
+                format!(
+                    "[{}]",
+                    avail
+                        .iter()
+                        .map(|y| y.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             };
-            Err(verr(format!("年度 {} 没有规则包（可用年度：{}）", year, text)))
+            Err(verr(format!(
+                "年度 {} 没有规则包（可用年度：{}）",
+                year, text
+            )))
         }
         Some(raw) => build_ruleset(raw, Some(year)),
     }
@@ -617,7 +757,10 @@ struct SocialReport {
 
 impl SocialReport {
     fn source_note(&self) -> String {
-        format!("含社保公积金个人部分 {} 元/月（社保联动计算）", fmt2(&self.total))
+        format!(
+            "含社保公积金个人部分 {} 元/月（社保联动计算）",
+            fmt2(&self.total)
+        )
     }
 }
 
@@ -635,13 +778,26 @@ fn compute_social_insurance(
         )));
     }
     if base_input.cmp_val(&PyDec::zero()) == Ordering::Less {
-        return Err(verr(format!("缴费基数不能为负：{}", base_input.to_py_str())));
+        return Err(verr(format!(
+            "缴费基数不能为负：{}",
+            base_input.to_py_str()
+        )));
     }
     if rates.is_empty() {
-        return Err(verr("社保公积金费率不能为空（至少一项，如 养老/医疗/失业/公积金）"));
+        return Err(verr(
+            "社保公积金费率不能为空（至少一项，如 养老/医疗/失业/公积金）",
+        ));
     }
-    let lower_clamped = if base_input.cmp_val(&base_lower) == Ordering::Less { base_lower.clone() } else { base_input.clone() };
-    let clamped_base = if lower_clamped.cmp_val(&base_upper) == Ordering::Greater { base_upper.clone() } else { lower_clamped };
+    let lower_clamped = if base_input.cmp_val(&base_lower) == Ordering::Less {
+        base_lower.clone()
+    } else {
+        base_input.clone()
+    };
+    let clamped_base = if lower_clamped.cmp_val(&base_upper) == Ordering::Greater {
+        base_upper.clone()
+    } else {
+        lower_clamped
+    };
     let clamp_note = if clamped_base != base_input {
         format!(
             "缴费基数 {} 超出用户输入区间 [{}, {}]，已夹取为 {}",
@@ -656,7 +812,11 @@ fn compute_social_insurance(
     let mut items: Vec<SocialItem> = Vec::new();
     for (label, rate) in rates {
         if rate.cmp_val(&PyDec::zero()) == Ordering::Less {
-            return Err(verr(format!("费率不能为负：{}={}", label, rate.to_py_str())));
+            return Err(verr(format!(
+                "费率不能为负：{}={}",
+                label,
+                rate.to_py_str()
+            )));
         }
         items.push(SocialItem {
             label: label.clone(),
@@ -727,9 +887,15 @@ struct MonthlyReport {
     standard_deduction_ref: JsonValue,
 }
 
-fn find_bracket<'a>(brackets: &'a [Bracket], taxable: &PyDec) -> Result<(usize, &'a Bracket), OrganError> {
+fn find_bracket<'a>(
+    brackets: &'a [Bracket],
+    taxable: &PyDec,
+) -> Result<(usize, &'a Bracket), OrganError> {
     if taxable.cmp_val(&PyDec::zero()) != Ordering::Greater {
-        return Err(verr(format!("查表要求应纳税所得额为正数，得到 {}", taxable.to_py_str())));
+        return Err(verr(format!(
+            "查表要求应纳税所得额为正数，得到 {}",
+            taxable.to_py_str()
+        )));
     }
     for (i, b) in brackets.iter().enumerate() {
         let hit = match &b.upper {
@@ -746,7 +912,10 @@ fn find_bracket<'a>(brackets: &'a [Bracket], taxable: &PyDec) -> Result<(usize, 
     )))
 }
 
-fn compute_monthly_withholding(ruleset: &Ruleset, monthly_inputs: &[MonthInput]) -> Result<MonthlyReport, OrganError> {
+fn compute_monthly_withholding(
+    ruleset: &Ruleset,
+    monthly_inputs: &[MonthInput],
+) -> Result<MonthlyReport, OrganError> {
     if monthly_inputs.is_empty() {
         return Err(verr("至少需要一个月度输入"));
     }
@@ -806,7 +975,13 @@ fn compute_monthly_withholding(ruleset: &Ruleset, monthly_inputs: &[MonthInput])
         let mut withholding = cumulative_tax.sub(&withheld_before);
         let mut note = mi.note.clone();
         if withholding.cmp_val(&zero) == Ordering::Less {
-            note = join_nonempty(&[note, "本期应预扣为负，按 0 处理（暂不退税，余额留年度汇算）".to_string()], "；");
+            note = join_nonempty(
+                &[
+                    note,
+                    "本期应预扣为负，按 0 处理（暂不退税，余额留年度汇算）".to_string(),
+                ],
+                "；",
+            );
             withholding = zero.clone();
         }
         withheld_before = withheld_before.add(&withholding);
@@ -859,7 +1034,10 @@ struct SettlementReport {
     note: String,
 }
 
-fn compute_annual_settlement(ruleset: &Ruleset, inputs: &SettlementInput) -> Result<SettlementReport, OrganError> {
+fn compute_annual_settlement(
+    ruleset: &Ruleset,
+    inputs: &SettlementInput,
+) -> Result<SettlementReport, OrganError> {
     let zero = PyDec::zero();
     if inputs.withheld_total.cmp_val(&zero) == Ordering::Less {
         return Err(verr(format!(
@@ -874,7 +1052,11 @@ fn compute_annual_settlement(ruleset: &Ruleset, inputs: &SettlementInput) -> Res
         .and_then(|d| d.get("ref"))
         .cloned()
         .unwrap_or_else(|| JsonValue::Object(vec![]));
-    let annual_standard = money(&ruleset.monthly_standard_deduction()?.mul(&PyDec::from_i64(MONTHS_PER_YEAR)));
+    let annual_standard = money(
+        &ruleset
+            .monthly_standard_deduction()?
+            .mul(&PyDec::from_i64(MONTHS_PER_YEAR)),
+    );
     let taxable = inputs
         .annual_gross
         .sub(&annual_standard)
@@ -925,19 +1107,32 @@ struct BonusSeparateTaxResult {
     policy_note: String,
 }
 
-fn compute_bonus_separate_tax(ruleset: &Ruleset, bonus_amount: &PyDec) -> Result<BonusSeparateTaxResult, OrganError> {
+fn compute_bonus_separate_tax(
+    ruleset: &Ruleset,
+    bonus_amount: &PyDec,
+) -> Result<BonusSeparateTaxResult, OrganError> {
     let zero = PyDec::zero();
     if bonus_amount.cmp_val(&zero) != Ordering::Greater {
-        return Err(verr(format!("年终奖金额应为正数：{}", bonus_amount.to_py_str())));
+        return Err(verr(format!(
+            "年终奖金额应为正数：{}",
+            bonus_amount.to_py_str()
+        )));
     }
     let divisor_node = ruleset
         .data
         .get("bonus")
         .and_then(|b| b.get("monthly_divisor"))
         .ok_or_else(|| serr("bonus.monthly_divisor 缺失"))?;
-    let divisor = to_dec_schema(divisor_node.get("value").unwrap_or(&JsonValue::Null), "bonus.monthly_divisor.value")?;
-    let quotient_raw = bonus_amount.div(&divisor).ok_or_else(|| serr("bonus.monthly_divisor 为 0"))?;
-    let quotient = quotient_raw.quantize_exp(-2, true).ok_or_else(|| serr("quantize"))?;
+    let divisor = to_dec_schema(
+        divisor_node.get("value").unwrap_or(&JsonValue::Null),
+        "bonus.monthly_divisor.value",
+    )?;
+    let quotient_raw = bonus_amount
+        .div(&divisor)
+        .ok_or_else(|| serr("bonus.monthly_divisor 为 0"))?;
+    let quotient = quotient_raw
+        .quantize_exp(-2, true)
+        .ok_or_else(|| serr("quantize"))?;
     let (bi, b) = find_bracket(&ruleset.monthly_brackets, &quotient)?;
     let tax = money(&bonus_amount.mul(&b.rate).sub(&b.quick_deduction));
     let policy = ruleset
@@ -950,7 +1145,10 @@ fn compute_bonus_separate_tax(ruleset: &Ruleset, bonus_amount: &PyDec) -> Result
     let mut policy_valid = true;
     let mut policy_note = String::new();
     if !valid_until.is_empty() {
-        let until_year: Option<i64> = valid_until.split('-').next().and_then(|s| s.parse::<i64>().ok());
+        let until_year: Option<i64> = valid_until
+            .split('-')
+            .next()
+            .and_then(|s| s.parse::<i64>().ok());
         match until_year {
             Some(y) if ruleset.year > y => {
                 policy_valid = false;
@@ -959,10 +1157,7 @@ fn compute_bonus_separate_tax(ruleset: &Ruleset, bonus_amount: &PyDec) -> Result
                     .and_then(|r| r.get("source"))
                     .map(py_str)
                     .unwrap_or_default();
-                policy_note = format!(
-                    "单独计税政策已到期（{}，至 {}）",
-                    src, valid_until
-                );
+                policy_note = format!("单独计税政策已到期（{}，至 {}）", src, valid_until);
             }
             _ => {
                 policy_note = format!("单独计税政策有效期内（至 {}）", valid_until);
@@ -1012,7 +1207,10 @@ fn compare_bonus_schemes(
 ) -> Result<BonusComparisonReport, OrganError> {
     let zero = PyDec::zero();
     if bonus_amount.cmp_val(&zero) != Ordering::Greater {
-        return Err(verr(format!("年终奖金额应为正数：{}", bonus_amount.to_py_str())));
+        return Err(verr(format!(
+            "年终奖金额应为正数：{}",
+            bonus_amount.to_py_str()
+        )));
     }
     let separate = compute_bonus_separate_tax(ruleset, bonus_amount)?;
     let separate_total = money(&salary_settlement.annual_tax.add(&separate.tax));
@@ -1020,7 +1218,9 @@ fn compare_bonus_schemes(
     if !separate.policy_valid {
         separate_note.push_str("；方案 A 在该纳税年度不可选，推荐并入综合所得");
     }
-    let combined_taxable = salary_settlement.cumulative_taxable_income.add(bonus_amount);
+    let combined_taxable = salary_settlement
+        .cumulative_taxable_income
+        .add(bonus_amount);
     let mut combined_bracket_index = None;
     let mut combined_rate = None;
     let combined_total;
@@ -1070,7 +1270,9 @@ fn compare_bonus_schemes(
         recommended,
         tax_difference,
         tie,
-        note: "全年总税负口径（已预缴为现金流不参与比较）；salary_settlement 须为不含奖金的汇算结果".to_string(),
+        note:
+            "全年总税负口径（已预缴为现金流不参与比较）；salary_settlement 须为不含奖金的汇算结果"
+                .to_string(),
     })
 }
 
@@ -1091,18 +1293,28 @@ fn derive_bonus_trap_intervals(ruleset: &Ruleset) -> Result<Vec<BonusTrapInterva
         .get("bonus")
         .and_then(|b| b.get("monthly_divisor"))
         .ok_or_else(|| serr("bonus.monthly_divisor 缺失"))?;
-    let divisor = to_dec_schema(divisor_node.get("value").unwrap_or(&JsonValue::Null), "bonus.monthly_divisor.value")?;
+    let divisor = to_dec_schema(
+        divisor_node.get("value").unwrap_or(&JsonValue::Null),
+        "bonus.monthly_divisor.value",
+    )?;
     let one = PyDec::from_i64(1);
     let mut intervals: Vec<BonusTrapInterval> = Vec::new();
     for i in 0..brackets.len().saturating_sub(1) {
         let left = &brackets[i];
         let right = &brackets[i + 1];
-        let Some(left_upper) = &left.upper else { continue };
+        let Some(left_upper) = &left.upper else {
+            continue;
+        };
         let boundary = left_upper.mul(&divisor);
         let one_minus_left = one.sub(&left.rate);
         let one_minus_right = one.sub(&right.rate);
-        let numerator = boundary.mul(&one_minus_left).add(&left.quick_deduction).sub(&right.quick_deduction);
-        let Some(b_star) = numerator.div(&one_minus_right) else { continue };
+        let numerator = boundary
+            .mul(&one_minus_left)
+            .add(&left.quick_deduction)
+            .sub(&right.quick_deduction);
+        let Some(b_star) = numerator.div(&one_minus_right) else {
+            continue;
+        };
         if b_star.cmp_val(&boundary) != Ordering::Greater {
             continue;
         }
@@ -1120,7 +1332,9 @@ fn derive_bonus_trap_intervals(ruleset: &Ruleset) -> Result<Vec<BonusTrapInterva
 
 fn find_trap_interval(intervals: &[BonusTrapInterval], bonus_amount: &PyDec) -> Option<usize> {
     for (i, iv) in intervals.iter().enumerate() {
-        if bonus_amount.cmp_val(&iv.lower) == Ordering::Greater && bonus_amount.cmp_val(&iv.upper) == Ordering::Less {
+        if bonus_amount.cmp_val(&iv.lower) == Ordering::Greater
+            && bonus_amount.cmp_val(&iv.upper) == Ordering::Less
+        {
             return Some(i);
         }
     }
@@ -1178,7 +1392,9 @@ fn short_ref(ref_node: Option<&JsonValue>) -> String {
     };
     let source_id = get_str_default(r, "source", "");
     let clause = get_str_default(r, "clause", "");
-    format!("{}·{}", source_id, clause).trim_matches('·').to_string()
+    format!("{}·{}", source_id, clause)
+        .trim_matches('·')
+        .to_string()
 }
 
 fn violation_message(violations: &[Violation]) -> String {
@@ -1210,7 +1426,10 @@ fn claim_check_months(violations: &mut Vec<Violation>, claim: &Claim) -> bool {
     if !(1..=MONTHS_PER_YEAR).contains(&claim.months) {
         violations.push(Violation {
             item: claim.item.clone(),
-            reason: format!("申报月数必须在 1-{} 内，收到 {}", MONTHS_PER_YEAR, claim.months),
+            reason: format!(
+                "申报月数必须在 1-{} 内，收到 {}",
+                MONTHS_PER_YEAR, claim.months
+            ),
             ref_node: None,
         });
         return false;
@@ -1222,12 +1441,14 @@ fn sd_node<'a>(sd: &'a JsonValue, key: &str) -> Option<&'a JsonValue> {
     sd.get(key)
 }
 
-fn ref_of<'a>(node: &'a JsonValue, key: &str) -> Option<JsonValue> {
+fn ref_of(node: &JsonValue, key: &str) -> Option<JsonValue> {
     node.get(key).and_then(|x| x.get("ref")).cloned()
 }
 
 fn value_of_node(node: &JsonValue, where_: &str) -> Result<PyDec, OrganError> {
-    let v = node.get("value").ok_or_else(|| serr(format!("{}: 缺失 value", where_)))?;
+    let v = node
+        .get("value")
+        .ok_or_else(|| serr(format!("{}: 缺失 value", where_)))?;
     to_dec_schema(v, where_)
 }
 
@@ -1237,10 +1458,15 @@ fn compute_children_based(
     claim: &Claim,
 ) -> Result<Option<(PyDec, JsonValue, String)>, OrganError> {
     let split_ref = node.get("split_mode").and_then(|s| s.get("ref")).cloned();
-    if !claim.children.is_integral() || claim.children.cmp_val(&PyDec::from_i64(1)) == Ordering::Less {
+    if !claim.children.is_integral()
+        || claim.children.cmp_val(&PyDec::from_i64(1)) == Ordering::Less
+    {
         violations.push(Violation {
             item: claim.item.clone(),
-            reason: format!("孩数必须为不小于 1 的整数，收到 {}", claim.children.to_py_str()),
+            reason: format!(
+                "孩数必须为不小于 1 的整数，收到 {}",
+                claim.children.to_py_str()
+            ),
             ref_node: None,
         });
         return Ok(None);
@@ -1258,7 +1484,9 @@ fn compute_children_based(
         });
         return Ok(None);
     }
-    let per_child_node = node.get("monthly_per_child").ok_or_else(|| serr("monthly_per_child 缺失"))?;
+    let per_child_node = node
+        .get("monthly_per_child")
+        .ok_or_else(|| serr("monthly_per_child 缺失"))?;
     let per_child = value_of_node(per_child_node, "monthly_per_child.value")?;
     let monthly = money(&per_child.mul(&claim.children).mul(&claim.share_ratio));
     let children_int = claim.children.to_i64_trunc();
@@ -1269,11 +1497,18 @@ fn compute_children_based(
         PyDec::from_i64(children_int).to_py_str(),
         fmt0(&pct)
     );
-    let std_ref = per_child_node.get("ref").cloned().unwrap_or(JsonValue::Null);
+    let std_ref = per_child_node
+        .get("ref")
+        .cloned()
+        .unwrap_or(JsonValue::Null);
     Ok(Some((monthly, std_ref, detail)))
 }
 
-fn compute_claim(ruleset: &Ruleset, claim: &Claim, violations: &mut Vec<Violation>) -> Result<Option<ClaimResult>, OrganError> {
+fn compute_claim(
+    ruleset: &Ruleset,
+    claim: &Claim,
+    violations: &mut Vec<Violation>,
+) -> Result<Option<ClaimResult>, OrganError> {
     let sd = ruleset
         .data
         .get("special_deductions")
@@ -1312,7 +1547,9 @@ fn item_children_based(
         return Ok(None);
     };
     let computed = compute_children_based(node, violations, claim)?;
-    let Some((monthly, standard_ref, detail)) = computed else { return Ok(None) };
+    let Some((monthly, standard_ref, detail)) = computed else {
+        return Ok(None);
+    };
     if !claim_check_months(violations, claim) {
         return Ok(None);
     }
@@ -1335,8 +1572,11 @@ fn item_continue_education(
     claim: &Claim,
     violations: &mut Vec<Violation>,
 ) -> Result<Option<ClaimResult>, OrganError> {
-    let node = sd_node(sd, "continue_education").ok_or_else(|| serr("special_deductions.continue_education 缺失"))?;
-    let academic_monthly = node.get("academic_monthly").ok_or_else(|| serr("academic_monthly 缺失"))?;
+    let node = sd_node(sd, "continue_education")
+        .ok_or_else(|| serr("special_deductions.continue_education 缺失"))?;
+    let academic_monthly = node
+        .get("academic_monthly")
+        .ok_or_else(|| serr("academic_monthly 缺失"))?;
     if !EDUCATION_KINDS.contains(&claim.kind.as_str()) {
         violations.push(Violation {
             item: claim.item.clone(),
@@ -1352,7 +1592,9 @@ fn item_continue_education(
         if !claim_check_months(violations, claim) {
             return Ok(None);
         }
-        let max_node = node.get("academic_max_months").ok_or_else(|| serr("academic_max_months 缺失"))?;
+        let max_node = node
+            .get("academic_max_months")
+            .ok_or_else(|| serr("academic_max_months 缺失"))?;
         let max_months = value_of_node(max_node, "academic_max_months.value")?.to_i64_trunc();
         if claim.months > max_months {
             violations.push(Violation {
@@ -1373,12 +1615,21 @@ fn item_continue_education(
             monthly_amount: monthly.clone(),
             months_claimed: claim.months,
             annual_amount: money(&monthly.mul(&PyDec::from_i64(claim.months))),
-            detail: format!("学历（学位）继续教育 {} 元/月 × {} 个月", fmt2(&monthly), claim.months),
-            standard_ref: academic_monthly.get("ref").cloned().unwrap_or(JsonValue::Null),
+            detail: format!(
+                "学历（学位）继续教育 {} 元/月 × {} 个月",
+                fmt2(&monthly),
+                claim.months
+            ),
+            standard_ref: academic_monthly
+                .get("ref")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
             note: claim.note.clone(),
         }));
     }
-    let vocational = node.get("vocational_annual").ok_or_else(|| serr("vocational_annual 缺失"))?;
+    let vocational = node
+        .get("vocational_annual")
+        .ok_or_else(|| serr("vocational_annual 缺失"))?;
     let annual = money(&value_of_node(vocational, "vocational_annual.value")?);
     Ok(Some(ClaimResult {
         item: claim.item.clone(),
@@ -1387,10 +1638,16 @@ fn item_continue_education(
         monthly_amount: PyDec::zero(),
         months_claimed: 0,
         annual_amount: annual.clone(),
-        detail: format!("职业资格继续教育取得证书当年定额 {} 元（计入年度汇算链）", fmt2(&annual)),
+        detail: format!(
+            "职业资格继续教育取得证书当年定额 {} 元（计入年度汇算链）",
+            fmt2(&annual)
+        ),
         standard_ref: vocational.get("ref").cloned().unwrap_or(JsonValue::Null),
         note: join_nonempty(
-            &[claim.note.clone(), "年度定额一次性扣除，汇算链计入".to_string()],
+            &[
+                claim.note.clone(),
+                "年度定额一次性扣除，汇算链计入".to_string(),
+            ],
             "；",
         ),
     }))
@@ -1401,7 +1658,8 @@ fn item_serious_illness(
     claim: &Claim,
     violations: &mut Vec<Violation>,
 ) -> Result<Option<ClaimResult>, OrganError> {
-    let node = sd_node(sd, "serious_illness").ok_or_else(|| serr("special_deductions.serious_illness 缺失"))?;
+    let node = sd_node(sd, "serious_illness")
+        .ok_or_else(|| serr("special_deductions.serious_illness 缺失"))?;
     let stage_node = node.get("claimable_stage").filter(|v| v.truthy());
     let stage_v: Option<&JsonValue> = stage_node.and_then(|s| s.get("stage"));
     let stage_ok = match stage_v {
@@ -1422,18 +1680,33 @@ fn item_serious_illness(
     if claim.self_paid_total.cmp_val(&zero) == Ordering::Less {
         violations.push(Violation {
             item: claim.item.clone(),
-            reason: format!("医保目录范围内自付累计不能为负：{}", claim.self_paid_total.to_py_str()),
+            reason: format!(
+                "医保目录范围内自付累计不能为负：{}",
+                claim.self_paid_total.to_py_str()
+            ),
             ref_node: stage_node.and_then(|s| s.get("ref")).cloned(),
         });
         return Ok(None);
     }
-    let thr_node = node.get("deductible_threshold").ok_or_else(|| serr("deductible_threshold 缺失"))?;
-    let cap_node = node.get("annual_cap").ok_or_else(|| serr("annual_cap 缺失"))?;
+    let thr_node = node
+        .get("deductible_threshold")
+        .ok_or_else(|| serr("deductible_threshold 缺失"))?;
+    let cap_node = node
+        .get("annual_cap")
+        .ok_or_else(|| serr("annual_cap 缺失"))?;
     let threshold = value_of_node(thr_node, "deductible_threshold.value")?;
     let cap = value_of_node(cap_node, "annual_cap.value")?;
     let excess = claim.self_paid_total.sub(&threshold);
-    let maxed = if excess.cmp_val(&zero) == Ordering::Less { zero.clone() } else { excess };
-    let deductible = if maxed.cmp_val(&cap) == Ordering::Greater { cap.clone() } else { maxed };
+    let maxed = if excess.cmp_val(&zero) == Ordering::Less {
+        zero.clone()
+    } else {
+        excess
+    };
+    let deductible = if maxed.cmp_val(&cap) == Ordering::Greater {
+        cap.clone()
+    } else {
+        maxed
+    };
     let annual = money(&deductible);
     let mut note = "仅年度汇算清缴时扣除，预扣环节不可扣（预扣链月额 0）".to_string();
     if claim.self_paid_total.cmp_val(&threshold) != Ordering::Greater {
@@ -1463,16 +1736,22 @@ fn item_housing_loan(
     claim: &Claim,
     violations: &mut Vec<Violation>,
 ) -> Result<Option<ClaimResult>, OrganError> {
-    let node = sd_node(sd, "housing_loan").ok_or_else(|| serr("special_deductions.housing_loan 缺失"))?;
+    let node =
+        sd_node(sd, "housing_loan").ok_or_else(|| serr("special_deductions.housing_loan 缺失"))?;
     if !claim_check_months(violations, claim) {
         return Ok(None);
     }
-    let max_node = node.get("max_months").ok_or_else(|| serr("max_months 缺失"))?;
+    let max_node = node
+        .get("max_months")
+        .ok_or_else(|| serr("max_months 缺失"))?;
     let max_months = value_of_node(max_node, "max_months.value")?.to_i64_trunc();
     if claim.months > max_months {
         violations.push(Violation {
             item: claim.item.clone(),
-            reason: format!("住房贷款利息扣除期限最长不超过 {} 个月，收到 {} 个月", max_months, claim.months),
+            reason: format!(
+                "住房贷款利息扣除期限最长不超过 {} 个月，收到 {} 个月",
+                max_months, claim.months
+            ),
             ref_node: max_node.get("ref").cloned(),
         });
         return Ok(None);
@@ -1501,8 +1780,13 @@ fn item_housing_rent(
     claim: &Claim,
     violations: &mut Vec<Violation>,
 ) -> Result<Option<ClaimResult>, OrganError> {
-    let node = sd_node(sd, "housing_rent").ok_or_else(|| serr("special_deductions.housing_rent 缺失"))?;
-    let tiers = node.get("tiers").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let node =
+        sd_node(sd, "housing_rent").ok_or_else(|| serr("special_deductions.housing_rent 缺失"))?;
+    let tiers = node
+        .get("tiers")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     if claim.tier < 0 || claim.tier as usize >= tiers.len() {
         let ref_node = if !tiers.is_empty() {
             tiers[0].get("tier").and_then(|t| t.get("ref")).cloned()
@@ -1524,7 +1808,9 @@ fn item_housing_rent(
         return Ok(None);
     }
     let tier_node = &tiers[claim.tier as usize];
-    let monthly_node = tier_node.get("monthly").ok_or_else(|| serr("tiers[].monthly 缺失"))?;
+    let monthly_node = tier_node
+        .get("monthly")
+        .ok_or_else(|| serr("tiers[].monthly 缺失"))?;
     let monthly = money(&value_of_node(monthly_node, "tier.monthly.value")?);
     let tier_desc = match tier_node.get("tier") {
         Some(t) => get_str_default(t, "desc", ""),
@@ -1544,7 +1830,10 @@ fn item_housing_rent(
             claim.months
         ),
         standard_ref: monthly_node.get("ref").cloned().unwrap_or(JsonValue::Null),
-        note: join_nonempty(&[claim.note.clone(), format!("城市档：{}", tier_desc)], "；"),
+        note: join_nonempty(
+            &[claim.note.clone(), format!("城市档：{}", tier_desc)],
+            "；",
+        ),
     }))
 }
 
@@ -1553,7 +1842,8 @@ fn item_support_elderly(
     claim: &Claim,
     violations: &mut Vec<Violation>,
 ) -> Result<Option<ClaimResult>, OrganError> {
-    let node = sd_node(sd, "support_elderly").ok_or_else(|| serr("special_deductions.support_elderly 缺失"))?;
+    let node = sd_node(sd, "support_elderly")
+        .ok_or_else(|| serr("special_deductions.support_elderly 缺失"))?;
     let mode_ref = node.get("shared_mode").and_then(|s| s.get("ref")).cloned();
     let Some(only_child) = claim.only_child else {
         violations.push(Violation {
@@ -1571,12 +1861,15 @@ fn item_support_elderly(
         if !claim.other_shared_amounts.is_empty() {
             violations.push(Violation {
                 item: claim.item.clone(),
-                reason: "独生子女定额扣除不存在共赡养人分摊，不应提供 other_shared_amounts".to_string(),
+                reason: "独生子女定额扣除不存在共赡养人分摊，不应提供 other_shared_amounts"
+                    .to_string(),
                 ref_node: mode_ref,
             });
             return Ok(None);
         }
-        let node_only = node.get("only_child_monthly").ok_or_else(|| serr("only_child_monthly 缺失"))?;
+        let node_only = node
+            .get("only_child_monthly")
+            .ok_or_else(|| serr("only_child_monthly 缺失"))?;
         let monthly = money(&value_of_node(node_only, "only_child_monthly.value")?);
         return Ok(Some(ClaimResult {
             item: claim.item.clone(),
@@ -1585,13 +1878,21 @@ fn item_support_elderly(
             monthly_amount: monthly.clone(),
             months_claimed: claim.months,
             annual_amount: money(&monthly.mul(&PyDec::from_i64(claim.months))),
-            detail: format!("独生子女定额 {} 元/月 × {} 个月", fmt2(&monthly), claim.months),
+            detail: format!(
+                "独生子女定额 {} 元/月 × {} 个月",
+                fmt2(&monthly),
+                claim.months
+            ),
             standard_ref: node_only.get("ref").cloned().unwrap_or(JsonValue::Null),
             note: claim.note.clone(),
         }));
     }
-    let per_node = node.get("shared_per_child_cap").ok_or_else(|| serr("shared_per_child_cap 缺失"))?;
-    let total_node = node.get("shared_total_cap").ok_or_else(|| serr("shared_total_cap 缺失"))?;
+    let per_node = node
+        .get("shared_per_child_cap")
+        .ok_or_else(|| serr("shared_per_child_cap 缺失"))?;
+    let total_node = node
+        .get("shared_total_cap")
+        .ok_or_else(|| serr("shared_total_cap 缺失"))?;
     let per_child_cap = value_of_node(per_node, "shared_per_child_cap.value")?;
     let total_cap = value_of_node(total_node, "shared_total_cap.value")?;
     if claim.monthly_amount.cmp_val(&zero) == Ordering::Less {
@@ -1614,7 +1915,11 @@ fn item_support_elderly(
         });
         return Ok(None);
     }
-    if claim.other_shared_amounts.iter().any(|a| a.cmp_val(&zero) == Ordering::Less) {
+    if claim
+        .other_shared_amounts
+        .iter()
+        .any(|a| a.cmp_val(&zero) == Ordering::Less)
+    {
         violations.push(Violation {
             item: claim.item.clone(),
             reason: "其他共赡养人分摊额不能为负".to_string(),
@@ -1622,7 +1927,9 @@ fn item_support_elderly(
         });
         return Ok(None);
     }
-    let shared_total = claim.monthly_amount.add(&sum_dec(claim.other_shared_amounts.iter()));
+    let shared_total = claim
+        .monthly_amount
+        .add(&sum_dec(claim.other_shared_amounts.iter()));
     if shared_total.cmp_val(&total_cap) == Ordering::Greater {
         violations.push(Violation {
             item: claim.item.clone(),
@@ -1638,7 +1945,10 @@ fn item_support_elderly(
     if shared_total.cmp_val(&zero) != Ordering::Greater {
         violations.push(Violation {
             item: claim.item.clone(),
-            reason: format!("全体赡养人月分摊合计必须为正数，收到 {}", shared_total.to_py_str()),
+            reason: format!(
+                "全体赡养人月分摊合计必须为正数，收到 {}",
+                shared_total.to_py_str()
+            ),
             ref_node: mode_ref,
         });
         return Ok(None);
@@ -1649,7 +1959,12 @@ fn item_support_elderly(
     } else {
         format!(
             "+ 其他共赡养人 {}",
-            claim.other_shared_amounts.iter().map(|a| fmt2(a)).collect::<Vec<_>>().join(" + ")
+            claim
+                .other_shared_amounts
+                .iter()
+                .map(fmt2)
+                .collect::<Vec<_>>()
+                .join(" + ")
         )
     };
     Ok(Some(ClaimResult {
@@ -1698,7 +2013,11 @@ fn evaluate_claims(ruleset: &Ruleset, claims: &[Claim]) -> Result<DeductionsRepo
         }
     }
     for (item, kind) in duplicate_claim_keys(&claim_list) {
-        let label = if !kind.is_empty() { format!("{}/{}", item, kind) } else { item.clone() };
+        let label = if !kind.is_empty() {
+            format!("{}/{}", item, kind)
+        } else {
+            item.clone()
+        };
         violations.push(Violation {
             item,
             reason: format!("同一扣除项目重复申报：{}", label),
@@ -1711,7 +2030,9 @@ fn evaluate_claims(ruleset: &Ruleset, claims: &[Claim]) -> Result<DeductionsRepo
             .data
             .get("special_deductions")
             .ok_or_else(|| serr("special_deductions 缺失"))?;
-        let rent_node = sd.get("housing_rent").ok_or_else(|| serr("special_deductions.housing_rent 缺失"))?;
+        let rent_node = sd
+            .get("housing_rent")
+            .ok_or_else(|| serr("special_deductions.housing_rent 缺失"))?;
         let mutex_flag = sd.get("housing_loan_vs_rent");
         let ok = mutex_flag.and_then(|v| v.as_str()) == Some("mutually_exclusive");
         if !ok {
@@ -1725,8 +2046,12 @@ fn evaluate_claims(ruleset: &Ruleset, claims: &[Claim]) -> Result<DeductionsRepo
         }
         violations.push(Violation {
             item: "housing_loan+housing_rent".to_string(),
-            reason: "住房贷款利息与住房租金不得同时申报（一个纳税年度内不能同时分别享受）".to_string(),
-            ref_node: rent_node.get("mutually_exclusive_with").and_then(|m| m.get("ref")).cloned(),
+            reason: "住房贷款利息与住房租金不得同时申报（一个纳税年度内不能同时分别享受）"
+                .to_string(),
+            ref_node: rent_node
+                .get("mutually_exclusive_with")
+                .and_then(|m| m.get("ref"))
+                .cloned(),
         });
     }
     let mut results: Vec<ClaimResult> = Vec::new();
@@ -1766,7 +2091,7 @@ fn evaluate_claims(ruleset: &Ruleset, claims: &[Claim]) -> Result<DeductionsRepo
 
 struct CalcRequest {
     months: Vec<MonthInput>,
-    social_params: Option<(PyDec, Vec<(String, PyDec)>, PyDec, PyDec)>,
+    social_params: Option<SocialParams>,
     claims: Vec<Claim>,
     bonus_income: Option<PyDec>,
     settlement_overrides: Vec<(String, PyDec)>,
@@ -1792,7 +2117,12 @@ fn compute_full_calc(ruleset: &Ruleset, request: &CalcRequest) -> Result<CalcRes
     let mut social_report: Option<SocialReport> = None;
     let mut months = request.months.clone();
     if let Some((base_input, rates, base_lower, base_upper)) = &request.social_params {
-        let sr = compute_social_insurance(base_input.clone(), rates, base_lower.clone(), base_upper.clone())?;
+        let sr = compute_social_insurance(
+            base_input.clone(),
+            rates,
+            base_lower.clone(),
+            base_upper.clone(),
+        )?;
         let note_extra = sr.source_note();
         months = months
             .into_iter()
@@ -1813,37 +2143,68 @@ fn compute_full_calc(ruleset: &Ruleset, request: &CalcRequest) -> Result<CalcRes
                 continue;
             }
             let limit = (cr.months_claimed.max(0) as usize).min(months.len());
-            for m in 0..limit {
-                months[m].special_additional_deduction = months[m].special_additional_deduction.add(&cr.monthly_amount);
+            for (m, mi) in months.iter_mut().enumerate().take(limit) {
+                mi.special_additional_deduction =
+                    mi.special_additional_deduction.add(&cr.monthly_amount);
                 affected.insert(m);
             }
         }
         for m in affected {
             let note = months[m].note.clone();
-            months[m].note = join_nonempty(&[note, "含专项附加扣除申报计入（明细见申报清单）".to_string()], "；");
+            months[m].note = join_nonempty(
+                &[note, "含专项附加扣除申报计入（明细见申报清单）".to_string()],
+                "；",
+            );
         }
         deductions_report = Some(dr);
     }
     let monthly_report = compute_monthly_withholding(ruleset, &months)?;
     let mut agg: BTreeMap<String, PyDec> = BTreeMap::new();
-    agg.insert("annual_gross".to_string(), sum_dec(months.iter().map(|m| &m.gross)));
-    agg.insert("annual_special_deduction".to_string(), sum_dec(months.iter().map(|m| &m.special_deduction)));
+    agg.insert(
+        "annual_gross".to_string(),
+        sum_dec(months.iter().map(|m| &m.gross)),
+    );
+    agg.insert(
+        "annual_special_deduction".to_string(),
+        sum_dec(months.iter().map(|m| &m.special_deduction)),
+    );
     let mut additional = sum_dec(months.iter().map(|m| &m.special_additional_deduction));
-    agg.insert("annual_other_deduction".to_string(), sum_dec(months.iter().map(|m| &m.other_deduction)));
-    agg.insert("withheld_total".to_string(), monthly_report.withheld_total.clone());
+    agg.insert(
+        "annual_other_deduction".to_string(),
+        sum_dec(months.iter().map(|m| &m.other_deduction)),
+    );
+    agg.insert(
+        "withheld_total".to_string(),
+        monthly_report.withheld_total.clone(),
+    );
     if let Some(dr) = &deductions_report {
         additional = additional.add(&dr.settlement_only_annual_total);
     }
-    agg.insert("annual_special_additional_deduction".to_string(), additional);
+    agg.insert(
+        "annual_special_additional_deduction".to_string(),
+        additional,
+    );
     for (k, v) in &request.settlement_overrides {
         agg.insert(k.clone(), v.clone());
     }
     let settlement_input = SettlementInput {
         annual_gross: agg.get("annual_gross").cloned().unwrap_or_else(PyDec::zero),
-        annual_special_deduction: agg.get("annual_special_deduction").cloned().unwrap_or_else(PyDec::zero),
-        annual_special_additional_deduction: agg.get("annual_special_additional_deduction").cloned().unwrap_or_else(PyDec::zero),
-        annual_other_deduction: agg.get("annual_other_deduction").cloned().unwrap_or_else(PyDec::zero),
-        withheld_total: agg.get("withheld_total").cloned().unwrap_or_else(PyDec::zero),
+        annual_special_deduction: agg
+            .get("annual_special_deduction")
+            .cloned()
+            .unwrap_or_else(PyDec::zero),
+        annual_special_additional_deduction: agg
+            .get("annual_special_additional_deduction")
+            .cloned()
+            .unwrap_or_else(PyDec::zero),
+        annual_other_deduction: agg
+            .get("annual_other_deduction")
+            .cloned()
+            .unwrap_or_else(PyDec::zero),
+        withheld_total: agg
+            .get("withheld_total")
+            .cloned()
+            .unwrap_or_else(PyDec::zero),
     };
     let settlement_report = compute_annual_settlement(ruleset, &settlement_input)?;
     let mut bonus_report = None;
@@ -1852,7 +2213,11 @@ fn compute_full_calc(ruleset: &Ruleset, request: &CalcRequest) -> Result<CalcRes
     let mut active_trap = None;
     if let Some(bonus_income) = &request.bonus_income {
         bonus_report = Some(compute_bonus_separate_tax(ruleset, bonus_income)?);
-        bonus_comparison = Some(compare_bonus_schemes(ruleset, bonus_income, &settlement_report)?);
+        bonus_comparison = Some(compare_bonus_schemes(
+            ruleset,
+            bonus_income,
+            &settlement_report,
+        )?);
         let intervals = derive_bonus_trap_intervals(ruleset)?;
         active_trap = find_trap_interval(&intervals, bonus_income);
         trap_intervals = Some(intervals);
@@ -1899,7 +2264,11 @@ fn parse_decimal_field(node: &JsonValue, key: &str, where_: &str) -> Result<PyDe
     }
 }
 
-fn parse_optional_decimal(node: &JsonValue, key: &str, where_: &str) -> Result<Option<PyDec>, OrganError> {
+fn parse_optional_decimal(
+    node: &JsonValue,
+    key: &str,
+    where_: &str,
+) -> Result<Option<PyDec>, OrganError> {
     if !node.contains_key(key) {
         return Ok(None);
     }
@@ -1960,16 +2329,26 @@ fn parse_months(raw: &JsonValue) -> Result<(Vec<MonthInput>, i64), OrganError> {
         let uniform = parse_month_object(&uniform_src, "uniform_month")?;
         let count = match raw.get("month_count") {
             Some(JsonValue::Int(c)) => *c,
-            _ => return Err(verr(format!("输入：month_count 必须为 1-{} 的整数", MONTHS_PER_YEAR))),
+            _ => {
+                return Err(verr(format!(
+                    "输入：month_count 必须为 1-{} 的整数",
+                    MONTHS_PER_YEAR
+                )))
+            }
         };
         if !(1..=MONTHS_PER_YEAR).contains(&count) {
-            return Err(verr(format!("输入：month_count 必须为 1-{} 的整数", MONTHS_PER_YEAR)));
+            return Err(verr(format!(
+                "输入：month_count 必须为 1-{} 的整数",
+                MONTHS_PER_YEAR
+            )));
         }
         for _ in 0..count {
             months.push(uniform.clone());
         }
     } else {
-        return Err(verr("输入：缺少月度输入（months 列表，或 uniform_month+month_count）"));
+        return Err(verr(
+            "输入：缺少月度输入（months 列表，或 uniform_month+month_count）",
+        ));
     }
     let provided = months.len() as i64;
     while (months.len() as i64) < MONTHS_PER_YEAR {
@@ -1989,12 +2368,19 @@ fn parse_social(raw: &JsonValue) -> Result<Option<SocialParams>, OrganError> {
     if node.as_object().is_none() {
         return Err(verr(format!("{}: 必须为对象", where_)));
     }
-    check_unknown_keys(node, &["base_input", "base_lower", "base_upper", "rates"], where_)?;
+    check_unknown_keys(
+        node,
+        &["base_input", "base_lower", "base_upper", "rates"],
+        where_,
+    )?;
     let base_input = parse_decimal_field(node, "base_input", where_)?;
     let base_lower = parse_optional_decimal(node, "base_lower", where_)?;
     let base_upper = parse_optional_decimal(node, "base_upper", where_)?;
     if base_lower.is_some() != base_upper.is_some() {
-        return Err(verr(format!("{}: base_lower 与 base_upper 必须成对提供（夹取区间）", where_)));
+        return Err(verr(format!(
+            "{}: base_lower 与 base_upper 必须成对提供（夹取区间）",
+            where_
+        )));
     }
     if base_lower.is_none() {
         return Err(verr(format!(
@@ -2015,7 +2401,12 @@ fn parse_social(raw: &JsonValue) -> Result<Option<SocialParams>, OrganError> {
         let v = to_dec_schema(value, &format!("{}.rates.{}", where_, label))?;
         parsed.push((label.clone(), v));
     }
-    Ok(Some((base_input, parsed, base_lower.unwrap(), base_upper.unwrap())))
+    Ok(Some((
+        base_input,
+        parsed,
+        base_lower.unwrap(),
+        base_upper.unwrap(),
+    )))
 }
 
 fn parse_settlement(raw: &JsonValue) -> Result<Vec<(String, PyDec)>, OrganError> {
@@ -2086,17 +2477,32 @@ fn parse_claims(raw: &JsonValue) -> Result<Vec<Claim>, OrganError> {
         match node.get("kind") {
             None | Some(JsonValue::Null) => {}
             Some(JsonValue::Str(s)) => claim.kind = s.clone(),
-            Some(_) => return Err(verr(format!("{}.kind: 必须为字符串（academic/vocational）", where_))),
+            Some(_) => {
+                return Err(verr(format!(
+                    "{}.kind: 必须为字符串（academic/vocational）",
+                    where_
+                )))
+            }
         }
         match node.get("months") {
             None | Some(JsonValue::Null) => {}
             Some(JsonValue::Int(m)) if (1..=MONTHS_PER_YEAR).contains(m) => claim.months = *m,
-            Some(_) => return Err(verr(format!("{}.months: 必须为 1-{} 的整数", where_, MONTHS_PER_YEAR))),
+            Some(_) => {
+                return Err(verr(format!(
+                    "{}.months: 必须为 1-{} 的整数",
+                    where_, MONTHS_PER_YEAR
+                )))
+            }
         }
         match node.get("tier") {
             None | Some(JsonValue::Null) => {}
             Some(JsonValue::Int(t)) if *t >= 0 => claim.tier = *t,
-            Some(_) => return Err(verr(format!("{}.tier: 必须为非负整数（住房租金城市档下标）", where_))),
+            Some(_) => {
+                return Err(verr(format!(
+                    "{}.tier: 必须为非负整数（住房租金城市档下标）",
+                    where_
+                )))
+            }
         }
         match node.get("only_child") {
             None | Some(JsonValue::Null) => {}
@@ -2108,7 +2514,10 @@ fn parse_claims(raw: &JsonValue) -> Result<Vec<Claim>, OrganError> {
             Some(JsonValue::Array(items)) => {
                 let mut parsed = Vec::new();
                 for (j, value) in items.iter().enumerate() {
-                    parsed.push(to_dec_schema(value, &format!("{}.other_shared_amounts[{}]", where_, j))?);
+                    parsed.push(to_dec_schema(
+                        value,
+                        &format!("{}.other_shared_amounts[{}]", where_, j),
+                    )?);
                 }
                 claim.other_shared_amounts = parsed;
             }
@@ -2152,7 +2561,13 @@ fn parse_subject(subject: &JsonValue) -> Result<(i64, CalcRequest, i64), OrganEr
     let settlement_overrides = parse_settlement(subject)?;
     Ok((
         year,
-        CalcRequest { months, social_params, claims, bonus_income, settlement_overrides },
+        CalcRequest {
+            months,
+            social_params,
+            claims,
+            bonus_income,
+            settlement_overrides,
+        },
         provided,
     ))
 }
@@ -2163,7 +2578,10 @@ fn anchor_fixed<'a>(basis: &'a Basis, clause_id: &str) -> Result<&'a Clause, Org
     basis.anchor(clause_id)
 }
 
-fn anchor_ref<'a>(basis: &'a Basis, ref_node: Option<&JsonValue>) -> Result<&'a Clause, OrganError> {
+fn anchor_ref<'a>(
+    basis: &'a Basis,
+    ref_node: Option<&JsonValue>,
+) -> Result<&'a Clause, OrganError> {
     let clause_id = ref_clause_id(ref_node)?;
     basis.anchor(&clause_id)
 }
@@ -2181,7 +2599,13 @@ fn gate_findings(ruleset: &Ruleset, basis: &Basis) -> Result<Vec<Finding>, Organ
             ("pending_count", JsonValue::Int(report.pending)),
             (
                 "pending_paths",
-                JsonValue::Array(report.pending_paths.iter().map(|p| JsonValue::str(p.clone())).collect()),
+                JsonValue::Array(
+                    report
+                        .pending_paths
+                        .iter()
+                        .map(|p| JsonValue::str(p.clone()))
+                        .collect(),
+                ),
             ),
         ]);
         findings.push(
@@ -2240,11 +2664,16 @@ fn social_finding(result: &SocialReport, basis: &Basis) -> Result<Finding, Organ
         ("total", jdec(&result.total)),
         ("clamp_note", JsonValue::str(result.clamp_note.clone())),
     ]);
-    Ok(Finding::new(RULE_SOCIAL, PASS, message, Some(anchor)).evidence_entries(obj_pairs(&evidence)))
+    Ok(Finding::new(RULE_SOCIAL, PASS, message, Some(anchor))
+        .evidence_entries(obj_pairs(&evidence)))
 }
 
 fn claim_finding(claim: &ClaimResult, basis: &Basis) -> Result<Finding, OrganError> {
-    let stage_label = if claim.stage == STAGE_BOTH { "预扣+汇算" } else { "仅汇算" };
+    let stage_label = if claim.stage == STAGE_BOTH {
+        "预扣+汇算"
+    } else {
+        "仅汇算"
+    };
     let mut message = format!(
         "{}（{}）：{} → 年额 {} 元",
         item_label(&claim.item),
@@ -2275,7 +2704,11 @@ fn claim_finding(claim: &ClaimResult, basis: &Basis) -> Result<Finding, OrganErr
     Ok(Finding::new(rule_id, PASS, message, Some(anchor)).evidence_entries(obj_pairs(&evidence)))
 }
 
-fn month_finding(month: &MonthResult, standard_ref: &JsonValue, basis: &Basis) -> Result<Finding, OrganError> {
+fn month_finding(
+    month: &MonthResult,
+    standard_ref: &JsonValue,
+    basis: &Basis,
+) -> Result<Finding, OrganError> {
     let mut message = format!(
         "第 {} 月：累计收入 {} − 累计减除 {} − 累计专项 {} − 累计专项附加 {} − 累计其他 {} = 累计应纳税所得额 {}",
         month.month_no,
@@ -2310,17 +2743,29 @@ fn month_finding(month: &MonthResult, standard_ref: &JsonValue, basis: &Basis) -
         ("gross", jdec(&month.inp.gross)),
         ("tax_free", jdec(&month.inp.tax_free)),
         ("special_deduction", jdec(&month.inp.special_deduction)),
-        ("special_additional_deduction", jdec(&month.inp.special_additional_deduction)),
+        (
+            "special_additional_deduction",
+            jdec(&month.inp.special_additional_deduction),
+        ),
         ("other_deduction", jdec(&month.inp.other_deduction)),
         ("cumulative_income", jdec(&month.cumulative_income)),
         ("cumulative_tax_free", jdec(&month.cumulative_tax_free)),
-        ("cumulative_standard_deduction", jdec(&month.cumulative_standard_deduction)),
-        ("cumulative_special_deduction", jdec(&month.cumulative_special_deduction)),
+        (
+            "cumulative_standard_deduction",
+            jdec(&month.cumulative_standard_deduction),
+        ),
+        (
+            "cumulative_special_deduction",
+            jdec(&month.cumulative_special_deduction),
+        ),
         (
             "cumulative_special_additional_deduction",
             jdec(&month.cumulative_special_additional_deduction),
         ),
-        ("cumulative_other_deduction", jdec(&month.cumulative_other_deduction)),
+        (
+            "cumulative_other_deduction",
+            jdec(&month.cumulative_other_deduction),
+        ),
         ("cumulative_taxable", jdec(&month.cumulative_taxable)),
         ("bracket_index", jint_opt(month.bracket_index)),
         ("rate", jdec_opt(month.rate.as_ref())),
@@ -2330,8 +2775,13 @@ fn month_finding(month: &MonthResult, standard_ref: &JsonValue, basis: &Basis) -
         ("withholding", jdec(&month.withholding)),
         ("note", JsonValue::str(month.note.clone())),
     ]);
-    Ok(Finding::new(format!("{}:{:02}", RULE_MONTH, month.month_no), PASS, message, Some(anchor))
-        .evidence_entries(obj_pairs(&evidence)))
+    Ok(Finding::new(
+        format!("{}:{:02}", RULE_MONTH, month.month_no),
+        PASS,
+        message,
+        Some(anchor),
+    )
+    .evidence_entries(obj_pairs(&evidence)))
 }
 
 fn settlement_finding(report: &SettlementReport, basis: &Basis) -> Result<Finding, OrganError> {
@@ -2360,8 +2810,14 @@ fn settlement_finding(report: &SettlementReport, basis: &Basis) -> Result<Findin
     }
     let anchor = anchor_ref(basis, Some(&report.standard_deduction_ref))?;
     let evidence = JsonValue::obj(vec![
-        ("annual_standard_deduction", jdec(&report.annual_standard_deduction)),
-        ("cumulative_taxable_income", jdec(&report.cumulative_taxable_income)),
+        (
+            "annual_standard_deduction",
+            jdec(&report.annual_standard_deduction),
+        ),
+        (
+            "cumulative_taxable_income",
+            jdec(&report.cumulative_taxable_income),
+        ),
         ("bracket_index", jint_opt(report.bracket_index)),
         ("rate", jdec_opt(report.rate.as_ref())),
         ("quick_deduction", jdec_opt(report.quick_deduction.as_ref())),
@@ -2370,7 +2826,8 @@ fn settlement_finding(report: &SettlementReport, basis: &Basis) -> Result<Findin
         ("refund_or_owe", jdec(&report.refund_or_owe)),
         ("note", JsonValue::str(report.note.clone())),
     ]);
-    Ok(Finding::new(RULE_SETTLEMENT, PASS, message, Some(anchor)).evidence_entries(obj_pairs(&evidence)))
+    Ok(Finding::new(RULE_SETTLEMENT, PASS, message, Some(anchor))
+        .evidence_entries(obj_pairs(&evidence)))
 }
 
 fn bonus_findings(
@@ -2418,8 +2875,16 @@ fn bonus_findings(
     let anchor2 = anchor_ref(basis, Some(policy_ref))?;
     let policy_msg = format!(
         "{}{}",
-        if result.policy_note.is_empty() { "单独计税政策有效期未登记" } else { &result.policy_note },
-        if result.policy_valid { "" } else { "：该纳税年度方案 A 不可选，只能并入综合所得" }
+        if result.policy_note.is_empty() {
+            "单独计税政策有效期未登记"
+        } else {
+            &result.policy_note
+        },
+        if result.policy_valid {
+            ""
+        } else {
+            "：该纳税年度方案 A 不可选，只能并入综合所得"
+        }
     );
     let ev2 = JsonValue::obj(vec![
         ("policy_valid", JsonValue::Bool(result.policy_valid)),
@@ -2428,7 +2893,11 @@ fn bonus_findings(
     findings.push(
         Finding::new(
             RULE_BONUS_POLICY,
-            if result.policy_valid { PASS } else { NOT_APPLICABLE },
+            if result.policy_valid {
+                PASS
+            } else {
+                NOT_APPLICABLE
+            },
             policy_msg,
             Some(anchor2),
         )
@@ -2441,14 +2910,23 @@ fn bonus_findings(
     } else if comparison.tie {
         "差额不超过申报精度 → 两案等同，可任选".to_string()
     } else if comparison.recommended == SCHEME_SEPARATE {
-        format!("推荐方案 A：单独计税全年少缴 {}", amount_str(Some(&difference.neg())))
+        format!(
+            "推荐方案 A：单独计税全年少缴 {}",
+            amount_str(Some(&difference.neg()))
+        )
     } else {
-        format!("推荐方案 B：并入综合所得全年少缴 {}", amount_str(Some(difference)))
+        format!(
+            "推荐方案 B：并入综合所得全年少缴 {}",
+            amount_str(Some(difference))
+        )
     };
     let sep = &comparison.scheme_separate;
     let comb = &comparison.scheme_combined;
     let ev3 = JsonValue::obj(vec![
-        ("recommended", JsonValue::str(comparison.recommended.clone())),
+        (
+            "recommended",
+            JsonValue::str(comparison.recommended.clone()),
+        ),
         ("tax_difference", jdec(difference)),
         ("tie", JsonValue::Bool(comparison.tie)),
         (
@@ -2507,8 +2985,14 @@ fn bonus_findings(
             JsonValue::obj(vec![
                 ("lower", jdec(&iv.lower)),
                 ("upper", jdec(&iv.upper)),
-                ("left_bracket_index", JsonValue::Int(iv.left_bracket_index as i64)),
-                ("right_bracket_index", JsonValue::Int(iv.right_bracket_index as i64)),
+                (
+                    "left_bracket_index",
+                    JsonValue::Int(iv.left_bracket_index as i64),
+                ),
+                (
+                    "right_bracket_index",
+                    JsonValue::Int(iv.right_bracket_index as i64),
+                ),
             ])
         })
         .collect();
@@ -2534,7 +3018,11 @@ fn bonus_findings(
     Ok(findings)
 }
 
-fn result_finding(ruleset: &Ruleset, result: &CalcResult, basis: &Basis) -> Result<Finding, OrganError> {
+fn result_finding(
+    ruleset: &Ruleset,
+    result: &CalcResult,
+    basis: &Basis,
+) -> Result<Finding, OrganError> {
     let monthly = &result.monthly_report;
     let settlement = &result.settlement_report;
     let claims = &result.deductions_report;
@@ -2543,7 +3031,10 @@ fn result_finding(ruleset: &Ruleset, result: &CalcResult, basis: &Basis) -> Resu
         ("year", JsonValue::Int(ruleset.year)),
         ("months", JsonValue::Int(monthly.months.len() as i64)),
         ("withheld_total", jdec(&monthly.withheld_total)),
-        ("claims", JsonValue::Int(claims.as_ref().map_or(0, |c| c.claims.len() as i64))),
+        (
+            "claims",
+            JsonValue::Int(claims.as_ref().map_or(0, |c| c.claims.len() as i64)),
+        ),
         (
             "claims_monthly_total",
             match claims {
@@ -2613,7 +3104,8 @@ fn result_finding(ruleset: &Ruleset, result: &CalcResult, basis: &Basis) -> Resu
         ));
     }
     let anchor = anchor_fixed(basis, CLAUSE_LEDGER)?;
-    Ok(Finding::new(RULE_RESULT, PASS, message, Some(anchor)).evidence_entries(obj_pairs(&evidence)))
+    Ok(Finding::new(RULE_RESULT, PASS, message, Some(anchor))
+        .evidence_entries(obj_pairs(&evidence)))
 }
 
 fn find_all(

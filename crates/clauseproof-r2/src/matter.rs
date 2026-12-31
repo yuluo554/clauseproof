@@ -1,8 +1,6 @@
 //! R2 matter: draft validation, staging, fact-card adaptation (port of r2/matter.py).
 
-use crate::canon::{
-    content_sha256, is_date_string, is_safe_id, is_safe_id_str, money, py_repr_opt, py_repr_quote,
-};
+use crate::canon::{content_sha256, is_date_string, is_safe_id, money, py_repr_opt, py_repr_quote};
 use crate::domains::{resolve_adapter, shared_pack_id, Domain};
 use crate::schema::validate_document;
 use crate::{r2_contract, r2_input};
@@ -32,7 +30,9 @@ fn resolve_path(path: &str) -> PathBuf {
     let abs = if p.is_absolute() {
         p.to_path_buf()
     } else {
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join(p)
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(p)
     };
     normalize_path(&abs)
 }
@@ -42,7 +42,10 @@ pub fn safe_path(path: &str, base: Option<&str>) -> Result<PathBuf, OrganError> 
     if let Some(b) = base {
         let root = resolve_path(b);
         if resolved != root && !resolved.starts_with(&root) {
-            return Err(r2_input(format!("路径越出允许目录：{}", resolved.display())));
+            return Err(r2_input(format!(
+                "路径越出允许目录：{}",
+                resolved.display()
+            )));
         }
     }
     Ok(resolved)
@@ -52,7 +55,10 @@ fn safe_path_from(path: &Path, base: &Path) -> Result<PathBuf, OrganError> {
     let resolved = normalize_path(path);
     let root = normalize_path(base);
     if resolved != root && !resolved.starts_with(&root) {
-        return Err(r2_input(format!("路径越出允许目录：{}", resolved.display())));
+        return Err(r2_input(format!(
+            "路径越出允许目录：{}",
+            resolved.display()
+        )));
     }
     Ok(resolved)
 }
@@ -64,14 +70,25 @@ fn os_error_text(err: &std::io::Error, target: &Path) -> String {
         std::io::ErrorKind::PermissionDenied => "Permission denied",
         _ => "I/O error",
     };
-    format!("[Errno {}] {}: {}", code, msg, py_repr_quote(&target.to_string_lossy()))
+    format!(
+        "[Errno {}] {}: {}",
+        code,
+        msg,
+        py_repr_quote(&target.to_string_lossy())
+    )
 }
 
 pub fn read_json_file(path: &str) -> Result<JsonValue, OrganError> {
     let target = safe_path(path, None)?;
     let bytes = match std::fs::read(&target) {
         Ok(b) => b,
-        Err(e) => return Err(r2_input(format!("无法读取 {}：{}", path, os_error_text(&e, &target)))),
+        Err(e) => {
+            return Err(r2_input(format!(
+                "无法读取 {}：{}",
+                path,
+                os_error_text(&e, &target)
+            )))
+        }
     };
     let text = match String::from_utf8(bytes) {
         Ok(t) => t,
@@ -88,7 +105,11 @@ pub fn read_json_file(path: &str) -> Result<JsonValue, OrganError> {
     }
 }
 
-pub fn write_json(path: &Path, obj: &JsonValue, base: Option<&Path>) -> Result<PathBuf, OrganError> {
+pub fn write_json(
+    path: &Path,
+    obj: &JsonValue,
+    base: Option<&Path>,
+) -> Result<PathBuf, OrganError> {
     let target = match base {
         Some(b) => safe_path_from(path, b)?,
         None => normalize_path(path),
@@ -100,7 +121,11 @@ pub fn write_json(path: &Path, obj: &JsonValue, base: Option<&Path>) -> Result<P
     }
     match std::fs::write(&target, text.as_bytes()) {
         Ok(_) => Ok(target),
-        Err(e) => Err(r2_input(format!("无法写入 {}：{}", target.display(), os_error_text(&e, &target)))),
+        Err(e) => Err(r2_input(format!(
+            "无法写入 {}：{}",
+            target.display(),
+            os_error_text(&e, &target)
+        ))),
     }
 }
 
@@ -123,7 +148,10 @@ fn validate_fact_value(fact: &JsonValue) -> Result<(), OrganError> {
                 _ => false,
             };
             if !ok {
-                return Err(r2_input(format!("事实 {}：amount 必须是两位小数金额字符串", fact_id)));
+                return Err(r2_input(format!(
+                    "事实 {}：amount 必须是两位小数金额字符串",
+                    fact_id
+                )));
             }
         }
         Some("count") => {
@@ -137,11 +165,17 @@ fn validate_fact_value(fact: &JsonValue) -> Result<(), OrganError> {
         }
         Some("ratio") => {
             let Some(JsonValue::Str(s)) = value else {
-                return Err(r2_input(format!("事实 {}：ratio 必须是 0–1 字符串", fact_id)));
+                return Err(r2_input(format!(
+                    "事实 {}：ratio 必须是 0–1 字符串",
+                    fact_id
+                )));
             };
             let parsed = s.trim().parse::<f64>();
             let Ok(ratio) = parsed else {
-                return Err(r2_input(format!("事实 {}：ratio 必须是 0–1 字符串", fact_id)));
+                return Err(r2_input(format!(
+                    "事实 {}：ratio 必须是 0–1 字符串",
+                    fact_id
+                )));
             };
             if !(0.0..=1.0).contains(&ratio) {
                 return Err(r2_input(format!("事实 {}：ratio 超出 0–1", fact_id)));
@@ -149,7 +183,10 @@ fn validate_fact_value(fact: &JsonValue) -> Result<(), OrganError> {
         }
         Some("date") => {
             if !is_date_string(value) {
-                return Err(r2_input(format!("事实 {}：date 必须是 YYYY-MM-DD", fact_id)));
+                return Err(r2_input(format!(
+                    "事实 {}：date 必须是 YYYY-MM-DD",
+                    fact_id
+                )));
             }
         }
         Some("boolean") => {
@@ -196,7 +233,10 @@ pub fn pack_id_of(obj: &JsonValue) -> Result<String, OrganError> {
     shared_pack_id(obj.get("coordinates"))
 }
 
-pub fn validate_input_gates(obj: &JsonValue, require_domain_facts: bool) -> Result<i64, OrganError> {
+pub fn validate_input_gates(
+    obj: &JsonValue,
+    require_domain_facts: bool,
+) -> Result<i64, OrganError> {
     if obj.as_object().is_none() {
         return Err(r2_input("matter 必须是 JSON 对象"));
     }
@@ -205,18 +245,22 @@ pub fn validate_input_gates(obj: &JsonValue, require_domain_facts: bool) -> Resu
         _ => return Err(r2_input("缺少事项 event（event_date/region）")),
     };
     let event_date = event.get("event_date");
-    if !event_date.map_or(false, |v| v.truthy()) {
+    if !event_date.is_some_and(|v| v.truthy()) {
         return Err(r2_input("缺少事项日期 event.event_date"));
     }
     if !is_date_string(event_date) {
         return Err(r2_input("event.event_date 必须是 YYYY-MM-DD"));
     }
-    if !event.get("region").map_or(false, |v| v.truthy()) {
+    if !event.get("region").is_some_and(|v| v.truthy()) {
         return Err(r2_input("缺少事项地区 event.region"));
     }
     let coordinates = match obj.get("coordinates") {
         Some(JsonValue::Array(items)) if items.len() == 2 => items.clone(),
-        _ => return Err(r2_input("coordinates 必须恰好 2 项（[0]=主坐标，[1]=对照坐标）")),
+        _ => {
+            return Err(r2_input(
+                "coordinates 必须恰好 2 项（[0]=主坐标，[1]=对照坐标）",
+            ))
+        }
     };
     if coordinates[0] == coordinates[1] {
         return Err(r2_input("主坐标与对照坐标不得相同"));
@@ -270,7 +314,11 @@ pub fn open_blocking_pending(matter: &JsonValue) -> Vec<JsonValue> {
 
 pub fn normalize_draft(draft: &JsonValue) -> Result<JsonValue, OrganError> {
     validate_input_gates(draft, false)?;
-    let coords = draft.get("coordinates").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let coords = draft
+        .get("coordinates")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     adapter_of(draft)?.verify_identities(&coords)?;
     let provided_hash = draft.get("content_sha256").cloned();
     let provided_storage = draft.get("storage").cloned();
@@ -278,7 +326,10 @@ pub fn normalize_draft(draft: &JsonValue) -> Result<JsonValue, OrganError> {
     matter.remove("content_sha256");
     matter.remove("storage");
     if !matter.contains_key("stale") {
-        matter.set("stale", JsonValue::obj(vec![("is_stale", JsonValue::Bool(false))]));
+        matter.set(
+            "stale",
+            JsonValue::obj(vec![("is_stale", JsonValue::Bool(false))]),
+        );
     }
     let matter_id = matter.get("matter_id").cloned().unwrap_or(JsonValue::Null);
     if !is_safe_id(Some(&matter_id)) {
@@ -290,7 +341,10 @@ pub fn normalize_draft(draft: &JsonValue) -> Result<JsonValue, OrganError> {
     let matter_id_s = matter_id.as_str().unwrap_or("").to_string();
     let expected_storage = JsonValue::obj(vec![
         ("staging_dir", JsonValue::str(".staging")),
-        ("file_name", JsonValue::str(format!("{}.matter.json", matter_id_s))),
+        (
+            "file_name",
+            JsonValue::str(format!("{}.matter.json", matter_id_s)),
+        ),
     ]);
     if let Some(provided) = &provided_storage {
         if !provided.is_null() && provided != &expected_storage {
@@ -320,7 +374,8 @@ pub fn init_matter(request_path: &str, out_dir: &str) -> Result<JsonValue, Organ
     let matter = normalize_draft(&draft)?;
     let staging_str = Path::new(out_dir).join(".staging");
     let staging = safe_path(&staging_str.to_string_lossy(), None)?;
-    std::fs::create_dir_all(&staging).map_err(|e| r2_input(format!("无法创建目录：{}", os_error_text(&e, &staging))))?;
+    std::fs::create_dir_all(&staging)
+        .map_err(|e| r2_input(format!("无法创建目录：{}", os_error_text(&e, &staging))))?;
     let file_name = matter
         .get("storage")
         .and_then(|s| s.get("file_name"))
@@ -342,18 +397,30 @@ pub fn load_matter(path: &str) -> Result<JsonValue, OrganError> {
     if !is_safe_id(matter.get("matter_id")) {
         return Err(r2_contract("matter_id 不是合法 safeId"));
     }
-    let matter_id = matter.get("matter_id").and_then(|v| v.as_str()).unwrap_or("");
+    let matter_id = matter
+        .get("matter_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let expected_storage = JsonValue::obj(vec![
         ("staging_dir", JsonValue::str(".staging")),
-        ("file_name", JsonValue::str(format!("{}.matter.json", matter_id))),
+        (
+            "file_name",
+            JsonValue::str(format!("{}.matter.json", matter_id)),
+        ),
     ]);
     if matter.get("storage") != Some(&expected_storage) {
         return Err(r2_contract("matter.storage 与契约暂存位不符"));
     }
-    if matter.get("content_sha256").and_then(|v| v.as_str()) != Some(content_sha256(&matter).as_str()) {
+    if matter.get("content_sha256").and_then(|v| v.as_str())
+        != Some(content_sha256(&matter).as_str())
+    {
         return Err(r2_contract("matter.content_sha256 与内容不符"));
     }
-    let coords = matter.get("coordinates").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let coords = matter
+        .get("coordinates")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     adapter_of(&matter)?.verify_identities(&coords)?;
     Ok(matter)
 }

@@ -14,9 +14,16 @@ fn schema_doc(kind: &str) -> Option<&'static JsonValue> {
     static DECISION: OnceLock<JsonValue> = OnceLock::new();
     static VERIFY: OnceLock<JsonValue> = OnceLock::new();
     match kind {
-        "matter" => Some(MATTER.get_or_init(|| organ_core::json::parse(MATTER_SCHEMA).expect("matter schema"))),
-        "decision" => Some(DECISION.get_or_init(|| organ_core::json::parse(DECISION_SCHEMA).expect("decision schema"))),
-        "decision-verify" => Some(VERIFY.get_or_init(|| organ_core::json::parse(VERIFY_SCHEMA).expect("verify schema"))),
+        "matter" => Some(
+            MATTER.get_or_init(|| organ_core::json::parse(MATTER_SCHEMA).expect("matter schema")),
+        ),
+        "decision" => Some(
+            DECISION
+                .get_or_init(|| organ_core::json::parse(DECISION_SCHEMA).expect("decision schema")),
+        ),
+        "decision-verify" => Some(
+            VERIFY.get_or_init(|| organ_core::json::parse(VERIFY_SCHEMA).expect("verify schema")),
+        ),
         _ => None,
     }
 }
@@ -43,7 +50,10 @@ fn resolve_ref<'a>(root: &'a JsonValue, reference: &str) -> Option<&'a JsonValue
 }
 
 fn is_number(v: &JsonValue) -> bool {
-    matches!(v, JsonValue::Int(_) | JsonValue::BigInt(_) | JsonValue::Float(_))
+    matches!(
+        v,
+        JsonValue::Int(_) | JsonValue::BigInt(_) | JsonValue::Float(_)
+    )
 }
 
 fn type_matches(obj: &JsonValue, expected: &JsonValue) -> bool {
@@ -78,7 +88,9 @@ fn same_value(left: &JsonValue, right: &JsonValue) -> bool {
         (JsonValue::Str(a), JsonValue::Str(b)) => a == b,
         (JsonValue::Int(a), JsonValue::Int(b)) => a == b,
         (JsonValue::BigInt(a), JsonValue::BigInt(b)) => a == b,
-        (JsonValue::Int(a), JsonValue::BigInt(b)) | (JsonValue::BigInt(b), JsonValue::Int(a)) => a.to_string() == *b,
+        (JsonValue::Int(a), JsonValue::BigInt(b)) | (JsonValue::BigInt(b), JsonValue::Int(a)) => {
+            a.to_string() == *b
+        }
         (JsonValue::Float(a), JsonValue::Float(b)) => a == b,
         (JsonValue::Int(a), JsonValue::Float(b)) => (*a as f64) == *b,
         (JsonValue::Float(a), JsonValue::Int(b)) => *a == (*b as f64),
@@ -87,7 +99,11 @@ fn same_value(left: &JsonValue, right: &JsonValue) -> bool {
         }
         (JsonValue::Object(a), JsonValue::Object(b)) => {
             a.len() == b.len()
-                && a.iter().all(|(k, v)| b.iter().find(|(bk, _)| bk == k).map_or(false, |(_, bv)| same_value(v, bv)))
+                && a.iter().all(|(k, v)| {
+                    b.iter()
+                        .find(|(bk, _)| bk == k)
+                        .is_some_and(|(_, bv)| same_value(v, bv))
+                })
         }
         _ => false,
     }
@@ -97,12 +113,19 @@ fn num_of(v: &JsonValue) -> Option<clauseproof_core::pydec::PyDec> {
     match v {
         JsonValue::Int(i) => Some(clauseproof_core::pydec::PyDec::from_i64(*i)),
         JsonValue::BigInt(s) => clauseproof_core::pydec::PyDec::parse(s),
-        JsonValue::Float(f) => clauseproof_core::pydec::PyDec::parse(&organ_core::json::py_float_repr(*f)),
+        JsonValue::Float(f) => {
+            clauseproof_core::pydec::PyDec::parse(&organ_core::json::py_float_repr(*f))
+        }
         _ => None,
     }
 }
 
-fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &str) -> Vec<String> {
+fn validate_inner(
+    obj: &JsonValue,
+    schema: &JsonValue,
+    root: &JsonValue,
+    path: &str,
+) -> Vec<String> {
     if schema.as_object().is_none() {
         return Vec::new();
     }
@@ -125,7 +148,12 @@ fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &
     }
     if let Some(c) = schema.get("const") {
         if !same_value(obj, c) {
-            errors.push(format!("{}: 应为常量 {}，实为 {}", path, c.py_repr(), obj.py_repr()));
+            errors.push(format!(
+                "{}: 应为常量 {}，实为 {}",
+                path,
+                c.py_repr(),
+                obj.py_repr()
+            ));
         }
     }
     if let Some(JsonValue::Array(options)) = schema.get("enum") {
@@ -140,9 +168,16 @@ fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &
     }
     if let JsonValue::Str(s) = obj {
         if let Some(pattern) = schema.get("pattern").and_then(|v| v.as_str()) {
-            let matched = Regex::new(pattern).map(|re| re.is_match(s)).unwrap_or(false);
+            let matched = Regex::new(pattern)
+                .map(|re| re.is_match(s))
+                .unwrap_or(false);
             if !matched {
-                errors.push(format!("{}: 不匹配 pattern {}（实为 {}）", path, pattern, obj.py_repr()));
+                errors.push(format!(
+                    "{}: 不匹配 pattern {}（实为 {}）",
+                    path,
+                    pattern,
+                    obj.py_repr()
+                ));
             }
         }
         if let Some(min_len) = schema.get("minLength").and_then(|v| v.as_i64()) {
@@ -155,7 +190,9 @@ fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &
                 errors.push(format!("{}: 长度大于 {}", path, max_len));
             }
         }
-        if schema.get("format").and_then(|v| v.as_str()) == Some("date") && !crate::canon::valid_iso_date(s) {
+        if schema.get("format").and_then(|v| v.as_str()) == Some("date")
+            && !crate::canon::valid_iso_date(s)
+        {
             errors.push(format!("{}: 不是合法日期 {}", path, obj.py_repr()));
         }
     }
@@ -200,13 +237,20 @@ fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &
         if let Some(item_schema) = schema.get("items") {
             if item_schema.as_object().is_some() {
                 for (index, item) in items.iter().enumerate() {
-                    errors.extend(validate_inner(item, item_schema, root, &format!("{}[{}]", path, index)));
+                    errors.extend(validate_inner(
+                        item,
+                        item_schema,
+                        root,
+                        &format!("{}[{}]", path, index),
+                    ));
                 }
             }
         }
     }
     if obj.as_object().is_some() {
-        let Some(pairs) = obj.as_object() else { return errors };
+        let Some(pairs) = obj.as_object() else {
+            return errors;
+        };
         if let Some(JsonValue::Array(required)) = schema.get("required") {
             for name in required {
                 if let Some(n) = name.as_str() {
@@ -220,10 +264,18 @@ fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &
         if let Some(JsonValue::Object(props)) = properties {
             for (name, sub_schema) in props {
                 if let Some(v) = obj.get(name) {
-                    errors.extend(validate_inner(v, sub_schema, root, &format!("{}.{}", path, name)));
+                    errors.extend(validate_inner(
+                        v,
+                        sub_schema,
+                        root,
+                        &format!("{}.{}", path, name),
+                    ));
                 }
             }
-            if matches!(schema.get("additionalProperties"), Some(JsonValue::Bool(false))) {
+            if matches!(
+                schema.get("additionalProperties"),
+                Some(JsonValue::Bool(false))
+            ) {
                 let mut extras: Vec<String> = pairs
                     .iter()
                     .map(|(k, _)| k.clone())
@@ -249,11 +301,15 @@ fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &
             }
         }
         if matched != 1 {
-            errors.push(format!("{}: oneOf 命中 {} 项（应恰好 1 项）", path, matched));
+            errors.push(format!(
+                "{}: oneOf 命中 {} 项（应恰好 1 项）",
+                path, matched
+            ));
         }
     }
     if let Some(if_schema) = schema.get("if") {
-        if if_schema.as_object().is_some() && validate_inner(obj, if_schema, root, path).is_empty() {
+        if if_schema.as_object().is_some() && validate_inner(obj, if_schema, root, path).is_empty()
+        {
             if let Some(then_schema) = schema.get("then") {
                 if then_schema.as_object().is_some() {
                     errors.extend(validate_inner(obj, then_schema, root, path));
@@ -262,7 +318,9 @@ fn validate_inner(obj: &JsonValue, schema: &JsonValue, root: &JsonValue, path: &
         }
     }
     if let Some(not_schema) = schema.get("not") {
-        if not_schema.as_object().is_some() && validate_inner(obj, not_schema, root, path).is_empty() {
+        if not_schema.as_object().is_some()
+            && validate_inner(obj, not_schema, root, path).is_empty()
+        {
             errors.push(format!("{}: 命中 not 排除条件", path));
         }
     }

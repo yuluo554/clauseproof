@@ -17,7 +17,15 @@ const RULE_REDUCTION: &str = "patent.reduction";
 const RULE_PORTFOLIO: &str = "patent.portfolio";
 const CLAUSE_GATE: &str = "contract.gate";
 const CLAUSE_LEDGER: &str = "contract.ledger";
-const ALLOWED_KEYS: [&str; 7] = ["case_id", "patent", "late", "reduction", "portfolio", "note", "preview"];
+const ALLOWED_KEYS: [&str; 7] = [
+    "case_id",
+    "patent",
+    "late",
+    "reduction",
+    "portfolio",
+    "note",
+    "preview",
+];
 const POLICY_KEYS: [&str; 8] = [
     "reduction.threshold.individual_monthly_income",
     "reduction.threshold.individual_annual_income",
@@ -43,7 +51,10 @@ struct Dec {
 
 impl Dec {
     fn from_i64(v: i64) -> Dec {
-        Dec { mant: v as i128, exp: 0 }
+        Dec {
+            mant: v as i128,
+            exp: 0,
+        }
     }
     fn parse_str(s: &str) -> Option<Dec> {
         let s = py_strip(s);
@@ -66,7 +77,9 @@ impl Dec {
         if int_part.is_empty() && frac_part.is_empty() {
             return None;
         }
-        if !int_part.bytes().all(|b| b.is_ascii_digit()) || !frac_part.bytes().all(|b| b.is_ascii_digit()) {
+        if !int_part.bytes().all(|b| b.is_ascii_digit())
+            || !frac_part.bytes().all(|b| b.is_ascii_digit())
+        {
             return None;
         }
         let digits = format!("{}{}", int_part, frac_part);
@@ -74,7 +87,10 @@ impl Dec {
         if neg {
             m = -m;
         }
-        Some(Dec { mant: m, exp: exp - frac_part.len() as i32 })
+        Some(Dec {
+            mant: m,
+            exp: exp - frac_part.len() as i32,
+        })
     }
     fn align(a: Dec, b: Dec) -> (i128, i128, i32) {
         let e = a.exp.min(b.exp);
@@ -88,20 +104,32 @@ impl Dec {
     }
     fn add(&self, o: &Dec) -> Dec {
         let (a, b, e) = Dec::align(*self, *o);
-        Dec { mant: a + b, exp: e }
+        Dec {
+            mant: a + b,
+            exp: e,
+        }
     }
     fn sub(&self, o: &Dec) -> Dec {
         let (a, b, e) = Dec::align(*self, *o);
-        Dec { mant: a - b, exp: e }
+        Dec {
+            mant: a - b,
+            exp: e,
+        }
     }
     fn mul(&self, o: &Dec) -> Dec {
-        Dec { mant: self.mant * o.mant, exp: self.exp + o.exp }
+        Dec {
+            mant: self.mant * o.mant,
+            exp: self.exp + o.exp,
+        }
     }
     /// quantize to 0.01 with ROUND_HALF_UP (away from zero on ties).
     fn quantize(&self) -> Dec {
         let target = -2i32;
         if self.exp >= target {
-            Dec { mant: self.mant * 10i128.pow((self.exp - target) as u32), exp: target }
+            Dec {
+                mant: self.mant * 10i128.pow((self.exp - target) as u32),
+                exp: target,
+            }
         } else {
             let p = 10i128.pow((target - self.exp) as u32);
             let neg = self.mant < 0;
@@ -112,10 +140,13 @@ impl Dec {
             if r * 2 >= p {
                 m += 1;
             }
-            Dec { mant: if neg { -m } else { m }, exp: target }
+            Dec {
+                mant: if neg { -m } else { m },
+                exp: target,
+            }
         }
     }
-    fn to_i64(&self) -> i64 {
+    fn to_i64(self) -> i64 {
         if self.exp >= 0 {
             (self.mant * 10i128.pow(self.exp as u32)) as i64
         } else {
@@ -130,7 +161,11 @@ impl Dec {
         } else {
             let point = digits.len() as i32 + self.exp;
             if point > 0 {
-                format!("{}.{}", &digits[..point as usize], &digits[point as usize..])
+                format!(
+                    "{}.{}",
+                    &digits[..point as usize],
+                    &digits[point as usize..]
+                )
             } else {
                 format!("0.{}{}", "0".repeat((-point) as usize), digits)
             }
@@ -211,7 +246,11 @@ impl Date {
         None
     }
     fn days(self) -> i64 {
-        let y = if self.m <= 2 { self.y as i64 - 1 } else { self.y as i64 };
+        let y = if self.m <= 2 {
+            self.y as i64 - 1
+        } else {
+            self.y as i64
+        };
         let era = if y >= 0 { y } else { y - 399 } / 400;
         let yoe = y - era * 400;
         let mp = (self.m as i64 + 9) % 12;
@@ -229,7 +268,11 @@ fn add_calendar_months(d: Date, months: i64) -> Date {
     let y = d.y as i64 + m0.div_euclid(12);
     let m = m0.rem_euclid(12) as i32 + 1;
     let day = d.d.min(days_in_month(y as i32, m));
-    Date { y: y as i32, m, d: day }
+    Date {
+        y: y as i32,
+        m,
+        d: day,
+    }
 }
 
 // --------------------------------------------------------------------- rules
@@ -308,21 +351,41 @@ fn load_ruleset(raw: &JsonValue, sha: JsonValue) -> Result<Ruleset, String> {
             if key.is_empty() {
                 return Err(format!("规则条目缺少 key（ruleset={}）", id));
             }
-            let status_val = item.get("status").filter(|v| v.truthy()).cloned().unwrap_or_else(|| JsonValue::str("pending"));
+            let status_val = item
+                .get("status")
+                .filter(|v| v.truthy())
+                .cloned()
+                .unwrap_or_else(|| JsonValue::str("pending"));
             let status = py_str(&status_val);
             if !["verified", "pending", "input_required"].contains(&status.as_str()) {
-                return Err(format!("规则条目 {} 的 status 非法: {}", key, status_val.py_repr()));
+                return Err(format!(
+                    "规则条目 {} 的 status 非法: {}",
+                    key,
+                    status_val.py_repr()
+                ));
             }
             let basis = item.get("basis");
             let bstr = |k: &str| -> String {
-                basis.and_then(|b| b.get(k)).filter(|v| v.truthy()).map(py_str).unwrap_or_default()
+                basis
+                    .and_then(|b| b.get(k))
+                    .filter(|v| v.truthy())
+                    .map(py_str)
+                    .unwrap_or_default()
             };
             let value = match item.get("value") {
                 None | Some(JsonValue::Null) => None,
                 Some(v) => Some(v.clone()),
             };
-            let scopes = item.get("scopes").and_then(|v| v.as_array()).map(|a| a.iter().map(py_str).collect()).unwrap_or_default();
-            let ladder = item.get("ladder").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+            let scopes = item
+                .get("scopes")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().map(py_str).collect())
+                .unwrap_or_default();
+            let ladder = item
+                .get("ladder")
+                .and_then(|v| v.as_array())
+                .map(|a| a.to_vec())
+                .unwrap_or_default();
             if entries.iter().any(|e: &Entry| e.key == key) {
                 return Err(format!("ruleset {} 条目 key 重复: {}", id, key));
             }
@@ -368,7 +431,10 @@ fn load_library() -> Result<Library, String> {
         for meta in arr {
             let fname = meta.get("file").and_then(|v| v.as_str()).unwrap_or("");
             if fname.is_empty() {
-                let idr = meta.get("id").map(|v| v.py_repr()).unwrap_or_else(|| "None".to_string());
+                let idr = meta
+                    .get("id")
+                    .map(|v| v.py_repr())
+                    .unwrap_or_else(|| "None".to_string());
                 return Err(format!("manifest 条目缺少 file: {}", idr));
             }
             let raw = data::json_static("patent-annuity", fname);
@@ -377,7 +443,11 @@ fn load_library() -> Result<Library, String> {
             let raw_id = raw.get("id").cloned().unwrap_or(JsonValue::Null);
             let raw_ver = raw.get("version").cloned().unwrap_or(JsonValue::Null);
             if raw_id.as_str() != mid.as_str() {
-                return Err(format!("manifest 与 ruleset id 不一致: {} vs {}", mid.py_repr(), raw_id.py_repr()));
+                return Err(format!(
+                    "manifest 与 ruleset id 不一致: {} vs {}",
+                    mid.py_repr(),
+                    raw_id.py_repr()
+                ));
             }
             if raw_ver.as_str() != mver.as_str() {
                 return Err(format!(
@@ -395,7 +465,11 @@ fn load_library() -> Result<Library, String> {
         Some(a) if !a.is_empty() => a.iter().map(py_str).collect(),
         _ => vec!["calc".to_string()],
     };
-    Ok(Library { manifest_schema: schema, rulesets, scopes })
+    Ok(Library {
+        manifest_schema: schema,
+        rulesets,
+        scopes,
+    })
 }
 
 fn library() -> Result<&'static Library, OrganError> {
@@ -455,7 +529,15 @@ impl Library {
         JsonValue::obj(vec![
             ("manifest_schema", self.manifest_schema.clone()),
             ("rulesets", JsonValue::Array(rulesets)),
-            ("scope_gate", JsonValue::Array(self.scopes.iter().map(|s| JsonValue::str(s.clone())).collect())),
+            (
+                "scope_gate",
+                JsonValue::Array(
+                    self.scopes
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
+            ),
         ])
     }
 }
@@ -480,7 +562,12 @@ impl GateDecision {
     }
 }
 
-fn evaluate_gate(entries: &[&Entry], scope: &str, preview: bool, provided: &[&str]) -> GateDecision {
+fn evaluate_gate(
+    entries: &[&Entry],
+    scope: &str,
+    preview: bool,
+    provided: &[&str],
+) -> GateDecision {
     let mut d = GateDecision {
         scope: scope.to_string(),
         allowed: true,
@@ -494,7 +581,8 @@ fn evaluate_gate(entries: &[&Entry], scope: &str, preview: bool, provided: &[&st
         }
         if entry.status == "verified" {
             if !entry.has_value() {
-                d.blocked.push((entry.key.clone(), "missing_value".to_string()));
+                d.blocked
+                    .push((entry.key.clone(), "missing_value".to_string()));
                 d.allowed = false;
             }
             continue;
@@ -509,12 +597,14 @@ fn evaluate_gate(entries: &[&Entry], scope: &str, preview: bool, provided: &[&st
             if preview {
                 d.permitted_unverified.push(entry.key.clone());
             } else {
-                d.blocked.push((entry.key.clone(), "gated_pending".to_string()));
+                d.blocked
+                    .push((entry.key.clone(), "gated_pending".to_string()));
                 d.allowed = false;
             }
             continue;
         }
-        d.blocked.push((entry.key.clone(), "gated_pending".to_string()));
+        d.blocked
+            .push((entry.key.clone(), "gated_pending".to_string()));
         d.allowed = false;
     }
     if !d.required_inputs.is_empty() {
@@ -523,7 +613,13 @@ fn evaluate_gate(entries: &[&Entry], scope: &str, preview: bool, provided: &[&st
     d
 }
 
-fn evaluate_keys(lib: &Library, keys: &[&str], scope: &str, preview: bool, provided: &[&str]) -> GateDecision {
+fn evaluate_keys(
+    lib: &Library,
+    keys: &[&str],
+    scope: &str,
+    preview: bool,
+    provided: &[&str],
+) -> GateDecision {
     let mut entries: Vec<&Entry> = vec![];
     let mut missing: Vec<(String, String)> = vec![];
     for key in keys {
@@ -576,12 +672,18 @@ struct FeeBasis {
 
 impl FeeBasis {
     fn coordinate(&self) -> String {
-        format!("{}@{}#{}", self.ruleset_id, self.ruleset_version, self.entry_key)
+        format!(
+            "{}@{}#{}",
+            self.ruleset_id, self.ruleset_version, self.entry_key
+        )
     }
     fn as_json(&self) -> JsonValue {
         JsonValue::obj(vec![
             ("ruleset_id", JsonValue::str(self.ruleset_id.clone())),
-            ("ruleset_version", JsonValue::str(self.ruleset_version.clone())),
+            (
+                "ruleset_version",
+                JsonValue::str(self.ruleset_version.clone()),
+            ),
             ("entry_key", JsonValue::str(self.entry_key.clone())),
             ("doc_no", JsonValue::str(self.doc_no.clone())),
             ("clause", JsonValue::str(self.clause.clone())),
@@ -635,22 +737,46 @@ fn tiers_from_entry(entry: &Entry) -> Result<Vec<Tier>, OrganError> {
         let from_year = raw.get("from_year").and_then(py_int);
         let to_year = raw.get("to_year").and_then(py_int);
         let (Some(fy), Some(ty)) = (from_year, to_year) else {
-            return Err(OrganError::value_error(format!("条目 {} 的阶梯区段非法: {}", entry.key, raw.py_repr())));
+            return Err(OrganError::value_error(format!(
+                "条目 {} 的阶梯区段非法: {}",
+                entry.key,
+                raw.py_repr()
+            )));
         };
         let amount = match raw.get("amount") {
             None | Some(JsonValue::Null) => {
-                return Err(OrganError::value_error(format!("条目 {} 的阶梯区段缺少金额: {}", entry.key, raw.py_repr())))
+                return Err(OrganError::value_error(format!(
+                    "条目 {} 的阶梯区段缺少金额: {}",
+                    entry.key,
+                    raw.py_repr()
+                )))
             }
-            Some(v) => json_to_dec(v)
-                .ok_or_else(|| OrganError::value_error(format!("条目 {} 的阶梯区段非法: {}", entry.key, raw.py_repr())))?,
+            Some(v) => json_to_dec(v).ok_or_else(|| {
+                OrganError::value_error(format!(
+                    "条目 {} 的阶梯区段非法: {}",
+                    entry.key,
+                    raw.py_repr()
+                ))
+            })?,
         };
         if fy > ty {
-            return Err(OrganError::value_error(format!("阶梯区间非法: {}-{}", fy, ty)));
+            return Err(OrganError::value_error(format!(
+                "阶梯区间非法: {}-{}",
+                fy, ty
+            )));
         }
-        tiers.push(Tier { from_year: fy, to_year: ty, amount, label: or_str(raw.get("label")) });
+        tiers.push(Tier {
+            from_year: fy,
+            to_year: ty,
+            amount,
+            label: or_str(raw.get("label")),
+        });
     }
     if tiers.is_empty() {
-        return Err(OrganError::value_error(format!("条目 {} 没有阶梯区段", entry.key)));
+        return Err(OrganError::value_error(format!(
+            "条目 {} 没有阶梯区段",
+            entry.key
+        )));
     }
     Ok(tiers)
 }
@@ -661,11 +787,23 @@ fn find_tier(tiers: &[Tier], year: i64) -> Result<Tier, String> {
             return Ok(t.clone());
         }
     }
-    let covered: Vec<String> = tiers.iter().map(|t| format!("{}-{}", t.from_year, t.to_year)).collect();
-    Err(format!("缴费年度 {} 超出该专利类型的阶梯覆盖范围（已覆盖: {}）", year, covered.join(", ")))
+    let covered: Vec<String> = tiers
+        .iter()
+        .map(|t| format!("{}-{}", t.from_year, t.to_year))
+        .collect();
+    Err(format!(
+        "缴费年度 {} 超出该专利类型的阶梯覆盖范围（已覆盖: {}）",
+        year,
+        covered.join(", ")
+    ))
 }
 
-fn compute_annuity(lib: &Library, pt: &str, year: i64, preview: bool) -> Result<AnnuityResult, OrganError> {
+fn compute_annuity(
+    lib: &Library,
+    pt: &str,
+    year: i64,
+    preview: bool,
+) -> Result<AnnuityResult, OrganError> {
     let key = format!("annuity.{}", pt);
     let decision = evaluate_keys(lib, &[key.as_str()], "calc", preview, &[]);
     let Some(entry) = lib.entry(&key) else {
@@ -685,7 +823,11 @@ fn compute_annuity(lib: &Library, pt: &str, year: i64, preview: bool) -> Result<
         if !decision.required_inputs.is_empty() {
             reasons.push("input_required".to_string());
         }
-        let steps = vec![format!("门控拒绝（scope={}）：{}", decision.scope, decision.reasons().join(", "))];
+        let steps = vec![format!(
+            "门控拒绝（scope={}）：{}",
+            decision.scope,
+            decision.reasons().join(", ")
+        )];
         return Ok(AnnuityResult {
             computed: false,
             amount: None,
@@ -729,7 +871,10 @@ fn compute_annuity(lib: &Library, pt: &str, year: i64, preview: bool) -> Result<
     let steps = vec![
         format!("专利类型={}", pt),
         format!("缴费年度=第 {} 年", year),
-        format!("命中区间={}（第 {}-{} 年）", tier_label, tier.from_year, tier.to_year),
+        format!(
+            "命中区间={}（第 {}-{} 年）",
+            tier_label, tier.from_year, tier.to_year
+        ),
         format!("区间年费={}", tier.amount.fmt_py()),
         format!("结果={}", amount.fmt_py()),
     ];
@@ -747,14 +892,21 @@ fn compute_annuity(lib: &Library, pt: &str, year: i64, preview: bool) -> Result<
 }
 
 fn required_scalar(lib: &Library, key: &str) -> Result<Dec, OrganError> {
-    let entry = lib.entry(key).ok_or_else(|| OrganError::value_error(format!("规则包缺条目: {}", key)))?;
-    entry.decimal().ok_or_else(|| OrganError::value_error(format!("条目 {} 值未入库（missing_value）", key)))
+    let entry = lib
+        .entry(key)
+        .ok_or_else(|| OrganError::value_error(format!("规则包缺条目: {}", key)))?;
+    entry
+        .decimal()
+        .ok_or_else(|| OrganError::value_error(format!("条目 {} 值未入库（missing_value）", key)))
 }
 
 fn required_text(lib: &Library, key: &str) -> Result<String, OrganError> {
     match lib.entry(key).and_then(|e| e.value.as_ref()) {
         Some(v) => Ok(py_strip(&py_str(v)).to_string()),
-        None => Err(OrganError::value_error(format!("规则包缺条目或值未入库: {}", key))),
+        None => Err(OrganError::value_error(format!(
+            "规则包缺条目或值未入库: {}",
+            key
+        ))),
     }
 }
 
@@ -775,14 +927,24 @@ fn related_fees(lib: &Library) -> Vec<(String, Option<Dec>)> {
     out
 }
 
-fn overdue_months_between(due_on: Date, paid_on: Date, month_basis: &str) -> Result<(i64, Vec<String>), OrganError> {
+fn overdue_months_between(
+    due_on: Date,
+    paid_on: Date,
+    month_basis: &str,
+) -> Result<(i64, Vec<String>), OrganError> {
     if paid_on.days() <= due_on.days() {
         return Ok((0, vec!["未逾期（paid_on <= due_on），月数=0".to_string()]));
     }
     if month_basis == "thirty_day" {
         let days = paid_on.days() - due_on.days();
         let months = days / 30;
-        return Ok((months, vec![format!("口径=thirty_day：逾期 {} 天 ÷ 30 = {} 月（零头不计）", days, months)]));
+        return Ok((
+            months,
+            vec![format!(
+                "口径=thirty_day：逾期 {} 天 ÷ 30 = {} 月（零头不计）",
+                days, months
+            )],
+        ));
     }
     if month_basis == "calendar_month" {
         let mut months = 0i64;
@@ -801,7 +963,10 @@ fn overdue_months_between(due_on: Date, paid_on: Date, month_basis: &str) -> Res
             )],
         ));
     }
-    Err(OrganError::value_error(format!("规则包 late.month_basis 值不识别: {}", py_repr_str(month_basis))))
+    Err(OrganError::value_error(format!(
+        "规则包 late.month_basis 值不识别: {}",
+        py_repr_str(month_basis)
+    )))
 }
 
 struct LateResult {
@@ -816,7 +981,14 @@ struct LateResult {
     coordinate: JsonValue,
 }
 
-fn compute_late(lib: &Library, pt: &str, year: i64, due_on: Date, paid_on: Date, preview: bool) -> Result<LateResult, OrganError> {
+fn compute_late(
+    lib: &Library,
+    pt: &str,
+    year: i64,
+    due_on: Date,
+    paid_on: Date,
+    preview: bool,
+) -> Result<LateResult, OrganError> {
     let annuity_key = format!("annuity.{}", pt);
     let mut keys: Vec<&str> = vec!["late.monthly_rate", "late.grace_months", "late.month_basis"];
     keys.push(annuity_key.as_str());
@@ -848,14 +1020,20 @@ fn compute_late(lib: &Library, pt: &str, year: i64, due_on: Date, paid_on: Date,
     };
     if !decision.allowed || !annuity_gate.allowed {
         if !decision.required_inputs.is_empty() {
-            steps.push(format!("缺少必须显式提供的外部输入: {}", decision.required_inputs.join(", ")));
+            steps.push(format!(
+                "缺少必须显式提供的外部输入: {}",
+                decision.required_inputs.join(", ")
+            ));
         }
         return Ok(uncomputed(&reasons, steps));
     }
     let annuity_result = compute_annuity(lib, pt, year, preview)?;
     if !annuity_result.computed {
         reasons.extend(annuity_result.reasons.clone());
-        steps.push(format!("年费全额未判定: {}", annuity_result.reasons.join("; ")));
+        steps.push(format!(
+            "年费全额未判定: {}",
+            annuity_result.reasons.join("; ")
+        ));
         return Ok(uncomputed(&reasons, steps));
     }
     let full = annuity_result.amount.unwrap();
@@ -863,9 +1041,18 @@ fn compute_late(lib: &Library, pt: &str, year: i64, due_on: Date, paid_on: Date,
     let rate = required_scalar(lib, "late.monthly_rate")?;
     let grace = required_scalar(lib, "late.grace_months")?.to_i64();
     let month_basis = basis_text(lib);
-    steps.push(format!("滞纳金费率={}/月（规则包 late.monthly_rate）", rate.fmt_py()));
-    steps.push(format!("补缴上限={} 个月（规则包 late.grace_months）", grace));
-    steps.push(format!("月数口径={}（规则包 late.month_basis）", month_basis));
+    steps.push(format!(
+        "滞纳金费率={}/月（规则包 late.monthly_rate）",
+        rate.fmt_py()
+    ));
+    steps.push(format!(
+        "补缴上限={} 个月（规则包 late.grace_months）",
+        grace
+    ));
+    steps.push(format!(
+        "月数口径={}（规则包 late.month_basis）",
+        month_basis
+    ));
     let (months, month_steps) = overdue_months_between(due_on, paid_on, &month_basis)?;
     steps.extend(month_steps);
     let surcharge = full.mul(&rate).mul(&Dec::from_i64(months)).quantize();
@@ -873,7 +1060,13 @@ fn compute_late(lib: &Library, pt: &str, year: i64, due_on: Date, paid_on: Date,
     let payable = full.add(&surcharge).quantize();
     if exceeds_cap {
         reasons.push("late_exceeds_cap".to_string());
-        steps.push(format!("滞纳金={} × {} × {} = {} 元", full.fmt_py(), rate.fmt_py(), months, surcharge.fmt_py()));
+        steps.push(format!(
+            "滞纳金={} × {} × {} = {} 元",
+            full.fmt_py(),
+            rate.fmt_py(),
+            months,
+            surcharge.fmt_py()
+        ));
         steps.push(format!("应缴合计（年费+滞纳金）={} 元", payable.fmt_py()));
         let mut final_warnings = warnings.clone();
         final_warnings.push(format!(
@@ -883,7 +1076,11 @@ fn compute_late(lib: &Library, pt: &str, year: i64, due_on: Date, paid_on: Date,
         let related = related_fees(lib);
         for (label, val) in &related {
             if let Some(v) = val {
-                steps.push(format!("关联费用 {}: {} 元（按费率表条目，另行缴纳）", label, v.fmt_py()));
+                steps.push(format!(
+                    "关联费用 {}: {} 元（按费率表条目，另行缴纳）",
+                    label,
+                    v.fmt_py()
+                ));
             }
         }
         return Ok(LateResult {
@@ -898,12 +1095,22 @@ fn compute_late(lib: &Library, pt: &str, year: i64, due_on: Date, paid_on: Date,
             coordinate: lib.coordinate(),
         });
     }
-    steps.push(format!("滞纳金={} × {} × {} = {} 元", full.fmt_py(), rate.fmt_py(), months, surcharge.fmt_py()));
+    steps.push(format!(
+        "滞纳金={} × {} × {} = {} 元",
+        full.fmt_py(),
+        rate.fmt_py(),
+        months,
+        surcharge.fmt_py()
+    ));
     steps.push(format!("应缴合计（年费+滞纳金）={} 元", payable.fmt_py()));
     let related = related_fees(lib);
     for (label, val) in &related {
         if let Some(v) = val {
-            steps.push(format!("关联费用 {}: {} 元（按费率表条目，另行缴纳）", label, v.fmt_py()));
+            steps.push(format!(
+                "关联费用 {}: {} 元（按费率表条目，另行缴纳）",
+                label,
+                v.fmt_py()
+            ));
         }
     }
     Ok(LateResult {
@@ -990,7 +1197,12 @@ fn optional_amount(raw: &JsonValue, field: &str, idx: usize) -> Result<Option<De
         )));
     }
     let d = json_to_dec(value).ok_or_else(|| {
-        OrganError::value_error(format!("applicants[{}].{} 不是合法金额: {}", idx, field, value.py_repr()))
+        OrganError::value_error(format!(
+            "applicants[{}].{} 不是合法金额: {}",
+            idx,
+            field,
+            value.py_repr()
+        ))
     })?;
     Ok(Some(d))
 }
@@ -1003,7 +1215,10 @@ fn parse_applicants(payload: &JsonValue) -> Result<Vec<Applicant>, OrganError> {
     let mut out: Vec<Applicant> = vec![];
     for (idx, raw) in arr.iter().enumerate() {
         if raw.as_object().is_none() {
-            return Err(OrganError::value_error(format!("applicants[{}] 必须是对象", idx)));
+            return Err(OrganError::value_error(format!(
+                "applicants[{}] 必须是对象",
+                idx
+            )));
         }
         let kind_str = or_str(raw.get("kind"));
         let kind = py_strip(&kind_str).to_string();
@@ -1024,25 +1239,47 @@ fn parse_applicants(payload: &JsonValue) -> Result<Vec<Applicant>, OrganError> {
                     idx
                 )));
             }
-            out.push(Applicant { kind, name, monthly, annual, taxable: None });
+            out.push(Applicant {
+                kind,
+                name,
+                monthly,
+                annual,
+                taxable: None,
+            });
         } else {
             let taxable = optional_amount(raw, "taxable_income", idx)?;
-            out.push(Applicant { kind, name, monthly: None, annual: None, taxable });
+            out.push(Applicant {
+                kind,
+                name,
+                monthly: None,
+                annual: None,
+                taxable,
+            });
         }
     }
     Ok(out)
 }
 
-fn thresholds_for_year(lib: &Library, as_of_year: i64) -> Result<(Vec<(String, Dec)>, bool), OrganError> {
+fn thresholds_for_year(
+    lib: &Library,
+    as_of_year: i64,
+) -> Result<(Vec<(String, Dec)>, bool), OrganError> {
     let anchor_text = required_text(lib, "reduction.threshold.effective_from")?;
     let first4: String = anchor_text.chars().take(4).collect();
     let anchor_year: i64 = first4.trim().parse().map_err(|_| {
-        OrganError::value_error(format!("条目 reduction.threshold.effective_from 值非法: {}", py_repr_str(&anchor_text)))
+        OrganError::value_error(format!(
+            "条目 reduction.threshold.effective_from 值非法: {}",
+            py_repr_str(&anchor_text)
+        ))
     })?;
     let historical = as_of_year < anchor_year;
     let suffix = if historical { ".prev" } else { "" };
     let mut out: Vec<(String, Dec)> = vec![];
-    for name in ["individual_monthly_income", "individual_annual_income", "entity_taxable_income"] {
+    for name in [
+        "individual_monthly_income",
+        "individual_annual_income",
+        "entity_taxable_income",
+    ] {
         let key = format!("reduction.threshold.{}{}", name, suffix);
         let v = required_scalar(lib, &key)?;
         out.push((name.to_string(), v));
@@ -1051,7 +1288,13 @@ fn thresholds_for_year(lib: &Library, as_of_year: i64) -> Result<(Vec<(String, D
 }
 
 fn applicant_eligible(app: &Applicant, thresholds: &[(String, Dec)]) -> bool {
-    let get = |n: &str| thresholds.iter().find(|(k, _)| k == n).map(|(_, v)| *v).unwrap();
+    let get = |n: &str| {
+        thresholds
+            .iter()
+            .find(|(k, _)| k == n)
+            .map(|(_, v)| *v)
+            .unwrap()
+    };
     if app.kind == "individual" {
         let mut ok = false;
         if let Some(m) = app.monthly {
@@ -1076,7 +1319,10 @@ fn applicant_eligible(app: &Applicant, thresholds: &[(String, Dec)]) -> bool {
 }
 
 fn no_double_benefit_text(lib: &Library) -> String {
-    match lib.entry("reduction.no_double_benefit").and_then(|e| e.value.as_ref()) {
+    match lib
+        .entry("reduction.no_double_benefit")
+        .and_then(|e| e.value.as_ref())
+    {
         Some(v) => py_strip(&py_str(v)).to_string(),
         None => String::new(),
     }
@@ -1093,8 +1339,19 @@ fn compute_reduction(lib: &Library, req: &ReductionRequest) -> Result<ReductionR
     let n = req.applicants.len();
     let combined = n >= 2;
     let mut steps: Vec<String> = vec![
-        format!("主体构成: {} 人（{}）", n, if combined { "共同主体" } else { "单主体" }),
-        format!("适用年度: {}（阈值按 316 号锚点前后取版本）", req.as_of_year),
+        format!(
+            "主体构成: {} 人（{}）",
+            n,
+            if combined {
+                "共同主体"
+            } else {
+                "单主体"
+            }
+        ),
+        format!(
+            "适用年度: {}（阈值按 316 号锚点前后取版本）",
+            req.as_of_year
+        ),
     ];
     let ndb = no_double_benefit_text(lib);
     let coordinate = lib.coordinate();
@@ -1120,12 +1377,21 @@ fn compute_reduction(lib: &Library, req: &ReductionRequest) -> Result<ReductionR
             coordinate: coordinate.clone(),
         }
     };
-    steps.push(format!("门控: reduction scope {}", if decision.allowed { "放行" } else { "拒绝" }));
+    steps.push(format!(
+        "门控: reduction scope {}",
+        if decision.allowed { "放行" } else { "拒绝" }
+    ));
     if !decision.allowed || !annuity_gate.allowed {
         return Ok(uncomputed(&reasons, steps));
     }
     let (thresholds, historical) = thresholds_for_year(lib, req.as_of_year)?;
-    let get_th = |name: &str| -> Dec { thresholds.iter().find(|(k, _)| k == name).map(|(_, v)| *v).unwrap() };
+    let get_th = |name: &str| -> Dec {
+        thresholds
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| *v)
+            .unwrap()
+    };
     steps.push(format!(
         "阈值（{} 口径）: 个人月均<{} 或 年收入<{}；单位应纳税所得额<{}",
         if historical { "历史" } else { "现行" },
@@ -1136,12 +1402,20 @@ fn compute_reduction(lib: &Library, req: &ReductionRequest) -> Result<ReductionR
     let mut eligible = true;
     for (idx, app) in req.applicants.iter().enumerate() {
         let ok = applicant_eligible(app, &thresholds);
-        let display = if app.name.is_empty() { app.kind.clone() } else { app.name.clone() };
+        let display = if app.name.is_empty() {
+            app.kind.clone()
+        } else {
+            app.name.clone()
+        };
         steps.push(format!(
             "主体[{}] {}: {}",
             idx,
             display,
-            if ok { "合格" } else { "不合格（须严格低于阈值，恰好等于不合格）" }
+            if ok {
+                "合格"
+            } else {
+                "不合格（须严格低于阈值，恰好等于不合格）"
+            }
         ));
         if !ok {
             eligible = false;
@@ -1153,19 +1427,31 @@ fn compute_reduction(lib: &Library, req: &ReductionRequest) -> Result<ReductionR
         return Ok(uncomputed(&reasons, steps));
     }
     let full = annuity_result.amount.unwrap();
-    steps.push(format!("年费全额: {} 元（第 {} 年）", full.fmt_py(), req.year));
+    steps.push(format!(
+        "年费全额: {} 元（第 {} 年）",
+        full.fmt_py(),
+        req.year
+    ));
     let mut candidates: Vec<PolicyCandidate> = vec![];
     let rate_sole = required_scalar(lib, "reduction.rate.sole")?;
     let rate_combined = required_scalar(lib, "reduction.rate.combined")?;
     let reduction_rate = if combined { rate_combined } else { rate_sole };
     if eligible {
         let amount = full.mul(&Dec::from_i64(1).sub(&reduction_rate)).quantize();
-        candidates.push(PolicyCandidate { policy: "费减".to_string(), rate: reduction_rate, amount });
+        candidates.push(PolicyCandidate {
+            policy: "费减".to_string(),
+            rate: reduction_rate,
+            amount,
+        });
     }
     let open_discount = required_scalar(lib, "reduction.open_license_discount")?;
     if req.open_license {
         let amount = full.mul(&Dec::from_i64(1).sub(&open_discount)).quantize();
-        candidates.push(PolicyCandidate { policy: "开放许可年费减免".to_string(), rate: open_discount, amount });
+        candidates.push(PolicyCandidate {
+            policy: "开放许可年费减免".to_string(),
+            rate: open_discount,
+            amount,
+        });
     }
     let mut chosen: Option<usize> = None;
     let mut payable: Option<Dec> = None;
@@ -1180,7 +1466,14 @@ fn compute_reduction(lib: &Library, req: &ReductionRequest) -> Result<ReductionR
         payable = Some(candidates[best].amount);
         let parts: Vec<String> = candidates
             .iter()
-            .map(|c| format!("{}(费率{}→实缴{})", c.policy, c.rate.fmt_py(), c.amount.fmt_py()))
+            .map(|c| {
+                format!(
+                    "{}(费率{}→实缴{})",
+                    c.policy,
+                    c.rate.fmt_py(),
+                    c.amount.fmt_py()
+                )
+            })
             .collect();
         steps.push(format!("候选政策: {}", parts.join("; ")));
         steps.push(format!(
@@ -1233,22 +1526,50 @@ impl PortfolioEntry {
             ("source".to_string(), JsonValue::str(self.source.clone())),
             ("id".to_string(), JsonValue::str(self.id.clone())),
             ("kind".to_string(), JsonValue::str(self.kind.clone())),
-            ("patent_no".to_string(), JsonValue::str(self.patent_no.clone())),
-            ("patent_type".to_string(), JsonValue::str(self.patent_type.clone())),
-            ("year".to_string(), match self.year { Some(y) => JsonValue::int(y), None => JsonValue::Null }),
+            (
+                "patent_no".to_string(),
+                JsonValue::str(self.patent_no.clone()),
+            ),
+            (
+                "patent_type".to_string(),
+                JsonValue::str(self.patent_type.clone()),
+            ),
+            (
+                "year".to_string(),
+                match self.year {
+                    Some(y) => JsonValue::int(y),
+                    None => JsonValue::Null,
+                },
+            ),
             ("due_on".to_string(), JsonValue::str(self.due_on.clone())),
             ("paid_on".to_string(), JsonValue::str(self.paid_on.clone())),
             (
                 "days_until_due".to_string(),
-                match self.days_until_due { Some(d) => JsonValue::int(d), None => JsonValue::Null },
+                match self.days_until_due {
+                    Some(d) => JsonValue::int(d),
+                    None => JsonValue::Null,
+                },
             ),
-            ("amount".to_string(), match &self.amount { Some(a) => JsonValue::str(a.fmt_py()), None => JsonValue::Null }),
+            (
+                "amount".to_string(),
+                match &self.amount {
+                    Some(a) => JsonValue::str(a.fmt_py()),
+                    None => JsonValue::Null,
+                },
+            ),
             ("reason".to_string(), JsonValue::str(self.reason.clone())),
         ]
     }
 }
 
-fn failed_entry(source: &str, id: &str, patent_no: &str, patent_type: &str, year: Option<i64>, due_on: &str) -> PortfolioEntry {
+fn failed_entry(
+    source: &str,
+    id: &str,
+    patent_no: &str,
+    patent_type: &str,
+    year: Option<i64>,
+    due_on: &str,
+) -> PortfolioEntry {
     PortfolioEntry {
         source: source.to_string(),
         id: id.to_string(),
@@ -1292,7 +1613,12 @@ fn portfolio_entry_id(source: &str, payload: &JsonValue) -> String {
     format!("{}#y{}", no, year_part)
 }
 
-fn build_portfolio_entry(source: &str, payload: &JsonValue, today: Date, lib: &Library) -> PortfolioEntry {
+fn build_portfolio_entry(
+    source: &str,
+    payload: &JsonValue,
+    today: Date,
+    lib: &Library,
+) -> PortfolioEntry {
     if payload.as_object().is_none() {
         return PortfolioEntry::failed(source, source);
     }
@@ -1330,7 +1656,16 @@ fn build_portfolio_entry(source: &str, payload: &JsonValue, today: Date, lib: &L
     if !paid_raw.is_empty() {
         match Date::from_iso(py_strip(&paid_raw)) {
             Some(d) => paid_on = Some(d),
-            None => return failed_entry(source, &entry_id, &patent_no, &pt, Some(year), &due_on.iso()),
+            None => {
+                return failed_entry(
+                    source,
+                    &entry_id,
+                    &patent_no,
+                    &pt,
+                    Some(year),
+                    &due_on.iso(),
+                )
+            }
         }
     }
     let mut amount: Option<Dec> = None;
@@ -1371,7 +1706,12 @@ struct PortfolioResult {
     due_soon: Vec<PortfolioEntry>,
 }
 
-fn scan_portfolio(sources: &[(String, Option<JsonValue>)], today: Date, window_months: i64, lib: &Library) -> PortfolioResult {
+fn scan_portfolio(
+    sources: &[(String, Option<JsonValue>)],
+    today: Date,
+    window_months: i64,
+    lib: &Library,
+) -> PortfolioResult {
     let mut entries: Vec<PortfolioEntry> = vec![];
     for (source, payload) in sources {
         let entry = match payload {
@@ -1380,27 +1720,54 @@ fn scan_portfolio(sources: &[(String, Option<JsonValue>)], today: Date, window_m
         };
         entries.push(entry);
     }
-    let mut failed: Vec<PortfolioEntry> = entries.iter().filter(|e| e.kind == "failed").cloned().collect();
+    let mut failed: Vec<PortfolioEntry> = entries
+        .iter()
+        .filter(|e| e.kind == "failed")
+        .cloned()
+        .collect();
     let live: Vec<&PortfolioEntry> = entries.iter().filter(|e| e.kind != "failed").collect();
-    let mut settled: Vec<String> = live.iter().filter(|e| e.kind == "settled").map(|e| e.id.clone()).collect();
+    let mut settled: Vec<String> = live
+        .iter()
+        .filter(|e| e.kind == "settled")
+        .map(|e| e.id.clone())
+        .collect();
     settled.sort();
-    let mut unpaid: Vec<String> = live.iter().filter(|e| e.kind == "unpaid").map(|e| e.id.clone()).collect();
+    let mut unpaid: Vec<String> = live
+        .iter()
+        .filter(|e| e.kind == "unpaid")
+        .map(|e| e.id.clone())
+        .collect();
     unpaid.sort();
-    let mut not_due: Vec<String> = live.iter().filter(|e| e.kind == "not_due").map(|e| e.id.clone()).collect();
+    let mut not_due: Vec<String> = live
+        .iter()
+        .filter(|e| e.kind == "not_due")
+        .map(|e| e.id.clone())
+        .collect();
     not_due.sort();
     let upper = window_months * 31;
     let mut due_soon: Vec<PortfolioEntry> = live
         .iter()
-        .filter(|e| e.kind == "not_due" && {
-            let d = e.days_until_due.unwrap_or(0);
-            (0..=upper).contains(&d)
+        .filter(|e| {
+            e.kind == "not_due" && {
+                let d = e.days_until_due.unwrap_or(0);
+                (0..=upper).contains(&d)
+            }
         })
         .map(|e| (*e).clone())
         .collect();
-    due_soon.sort_by(|a, b| (a.days_until_due.unwrap_or(0), &a.id).cmp(&(b.days_until_due.unwrap_or(0), &b.id)));
+    due_soon.sort_by(|a, b| {
+        (a.days_until_due.unwrap_or(0), &a.id).cmp(&(b.days_until_due.unwrap_or(0), &b.id))
+    });
     entries.sort_by(|a, b| a.id.cmp(&b.id));
     failed.sort_by(|a, b| a.id.cmp(&b.id));
-    PortfolioResult { entries, failed, settled, unpaid, not_due, due_soon }
+    PortfolioResult {
+        entries,
+        failed,
+        settled,
+        unpaid,
+        not_due,
+        due_soon,
+    }
 }
 
 // --------------------------------------------------------------------- helpers
@@ -1435,7 +1802,9 @@ fn ask<'a>(mapping: &'a JsonValue, key: &str, label: &str) -> Result<&'a JsonVal
     if mapping.as_object().is_none() {
         return Err(OrganError::value_error(format!("{} 必须是对象", label)));
     }
-    mapping.get(key).ok_or_else(|| OrganError::value_error(format!("{} 缺少 {}", label, key)))
+    mapping
+        .get(key)
+        .ok_or_else(|| OrganError::value_error(format!("{} 缺少 {}", label, key)))
 }
 
 fn patent_type_of(mapping: &JsonValue, label: &str) -> Result<String, OrganError> {
@@ -1446,7 +1815,9 @@ fn patent_type_of(mapping: &JsonValue, label: &str) -> Result<String, OrganError
 
 fn year_of(mapping: &JsonValue, label: &str) -> Result<i64, OrganError> {
     let v = ask(mapping, "year", label).ok();
-    let year = v.and_then(py_int).ok_or_else(|| OrganError::value_error(format!("{}.year 必须是整数", label)))?;
+    let year = v
+        .and_then(py_int)
+        .ok_or_else(|| OrganError::value_error(format!("{}.year 必须是整数", label)))?;
     if year < 1 {
         return Err(OrganError::value_error(format!("{}.year 必须 ≥ 1", label)));
     }
@@ -1459,7 +1830,12 @@ fn str_arr(items: &[String]) -> JsonValue {
 
 // --------------------------------------------------------------------- findings
 
-fn annuity_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview: bool) -> Result<Vec<Finding>, OrganError> {
+fn annuity_findings(
+    subject: &JsonValue,
+    lib: &Library,
+    basis: &Basis,
+    preview: bool,
+) -> Result<Vec<Finding>, OrganError> {
     let Some(spec) = subject.get("patent").filter(|v| !v.is_null()) else {
         return Ok(vec![]);
     };
@@ -1505,13 +1881,19 @@ fn annuity_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview: 
     .evidence("coordinate", result.coordinate.clone())])
 }
 
-fn late_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview: bool) -> Result<Vec<Finding>, OrganError> {
+fn late_findings(
+    subject: &JsonValue,
+    lib: &Library,
+    basis: &Basis,
+    preview: bool,
+) -> Result<Vec<Finding>, OrganError> {
     let Some(spec) = subject.get("late").filter(|v| !v.is_null()) else {
         return Ok(vec![]);
     };
     let pt = patent_type_of(spec, "late")?;
     let year = year_of(spec, "late")?;
-    let date_err = || OrganError::value_error("late.due_on / paid_on 必须是 ISO 日期（YYYY-MM-DD）");
+    let date_err =
+        || OrganError::value_error("late.due_on / paid_on 必须是 ISO 日期（YYYY-MM-DD）");
     let due_on = ask(spec, "due_on", "late")
         .ok()
         .and_then(|v| {
@@ -1547,7 +1929,11 @@ fn late_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview: boo
         months,
         surcharge.fmt_py(),
         payable.fmt_py(),
-        if result.exceeds_cap { "（超补缴上限，风险提示）" } else { "" }
+        if result.exceeds_cap {
+            "（超补缴上限，风险提示）"
+        } else {
+            ""
+        }
     );
     let anchor = basis.anchor("late.monthly_rate")?;
     Ok(vec![Finding::new(rule_id, PASS, msg, Some(anchor))
@@ -1560,7 +1946,12 @@ fn late_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview: boo
         .evidence("coordinate", result.coordinate.clone())])
 }
 
-fn reduction_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview: bool) -> Result<Vec<Finding>, OrganError> {
+fn reduction_findings(
+    subject: &JsonValue,
+    lib: &Library,
+    basis: &Basis,
+    preview: bool,
+) -> Result<Vec<Finding>, OrganError> {
     let Some(spec) = subject.get("reduction").filter(|v| !v.is_null()) else {
         return Ok(vec![]);
     };
@@ -1572,8 +1963,18 @@ fn reduction_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview
         .ok_or_else(|| OrganError::value_error("reduction.as_of_year 必须是整数"))?;
     let applicants_val = ask(spec, "applicants", "reduction")?;
     let applicants = parse_applicants(applicants_val)?;
-    let open_license = spec.get("open_license").map(|v| v.truthy()).unwrap_or(false);
-    let req = ReductionRequest { patent_type: pt.clone(), year, as_of_year, applicants, open_license, preview };
+    let open_license = spec
+        .get("open_license")
+        .map(|v| v.truthy())
+        .unwrap_or(false);
+    let req = ReductionRequest {
+        patent_type: pt.clone(),
+        year,
+        as_of_year,
+        applicants,
+        open_license,
+        preview,
+    };
     let result = compute_reduction(lib, &req)?;
     let rule_id = format!("{}:{}:{}", RULE_REDUCTION, pt, year);
     if !result.computed {
@@ -1588,7 +1989,11 @@ fn reduction_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview
         .evidence("coordinate", result.coordinate.clone())]);
     }
     let combined = result.combined;
-    let anchor_id = if combined { "reduction.rate.combined" } else { "reduction.rate.sole" };
+    let anchor_id = if combined {
+        "reduction.rate.combined"
+    } else {
+        "reduction.rate.sole"
+    };
     let anchor = basis.anchor(anchor_id)?;
     let eligible = result.eligible.unwrap_or(false);
     let payable = result.payable.unwrap();
@@ -1598,13 +2003,21 @@ fn reduction_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview
     };
     let msg = format!(
         "费减：{}，{} 名主体，实缴 {} 元{}",
-        if eligible { "合格" } else { "不合格（按全额缴纳）" },
+        if eligible {
+            "合格"
+        } else {
+            "不合格（按全额缴纳）"
+        },
         result.applicant_count,
         payable.fmt_py(),
         chosen_part
     );
     let thresholds = JsonValue::obj_owned(
-        result.thresholds.iter().map(|(k, v)| (k.clone(), JsonValue::str(v.fmt_py()))).collect(),
+        result
+            .thresholds
+            .iter()
+            .map(|(k, v)| (k.clone(), JsonValue::str(v.fmt_py())))
+            .collect(),
     );
     let candidates = JsonValue::Array(result.candidates.iter().map(|c| c.as_json()).collect());
     let chosen = match result.chosen {
@@ -1619,17 +2032,27 @@ fn reduction_findings(subject: &JsonValue, lib: &Library, basis: &Basis, preview
         .evidence("eligible", JsonValue::Bool(eligible))
         .evidence("combined", JsonValue::Bool(combined))
         .evidence("thresholds", thresholds)
-        .evidence("full_annuity", JsonValue::str(result.full.unwrap().fmt_py()))
+        .evidence(
+            "full_annuity",
+            JsonValue::str(result.full.unwrap().fmt_py()),
+        )
         .evidence("reduction_rate", rate_val)
         .evidence("candidates", candidates)
         .evidence("chosen", chosen)
-        .evidence("no_double_benefit", JsonValue::str(result.no_double_benefit.clone()))
+        .evidence(
+            "no_double_benefit",
+            JsonValue::str(result.no_double_benefit.clone()),
+        )
         .evidence("payable", JsonValue::str(payable.fmt_py()))
         .evidence("steps", str_arr(&result.steps))
         .evidence("coordinate", result.coordinate.clone())])
 }
 
-fn portfolio_findings(subject: &JsonValue, lib: &Library, basis: &Basis) -> Result<Vec<Finding>, OrganError> {
+fn portfolio_findings(
+    subject: &JsonValue,
+    lib: &Library,
+    basis: &Basis,
+) -> Result<Vec<Finding>, OrganError> {
     let Some(spec) = subject.get("portfolio").filter(|v| !v.is_null()) else {
         return Ok(vec![]);
     };
@@ -1644,7 +2067,10 @@ fn portfolio_findings(subject: &JsonValue, lib: &Library, basis: &Basis) -> Resu
     }
     unknown.sort();
     if !unknown.is_empty() {
-        return Err(OrganError::value_error(format!("portfolio 含未知字段：{}", unknown.join(", "))));
+        return Err(OrganError::value_error(format!(
+            "portfolio 含未知字段：{}",
+            unknown.join(", ")
+        )));
     }
     let today = ask(spec, "today", "portfolio")
         .ok()
@@ -1655,10 +2081,13 @@ fn portfolio_findings(subject: &JsonValue, lib: &Library, basis: &Basis) -> Resu
         .ok_or_else(|| OrganError::value_error("portfolio.today 必须是 ISO 日期（YYYY-MM-DD）"))?;
     let window: i64 = match spec.get("window_months") {
         None => 3,
-        Some(v) => py_int(v).ok_or_else(|| OrganError::value_error("portfolio.window_months 须为非负整数"))?,
+        Some(v) => py_int(v)
+            .ok_or_else(|| OrganError::value_error("portfolio.window_months 须为非负整数"))?,
     };
     if window < 0 {
-        return Err(OrganError::value_error("portfolio.window_months 须为非负整数"));
+        return Err(OrganError::value_error(
+            "portfolio.window_months 须为非负整数",
+        ));
     }
     let items_val = spec.get("items").or_else(|| spec.get("entries"));
     let Some(items) = items_val.and_then(|v| v.as_array()) else {
@@ -1666,9 +2095,24 @@ fn portfolio_findings(subject: &JsonValue, lib: &Library, basis: &Basis) -> Resu
     };
     let mut sources: Vec<(String, Option<JsonValue>)> = vec![];
     for (idx, item) in items.iter().enumerate() {
-        let name = if item.as_object().is_some() { or_str(item.get("patent_no")) } else { String::new() };
-        let source = if name.is_empty() { format!("item[{}]", idx) } else { name };
-        sources.push((source, if item.is_null() { None } else { Some(item.clone()) }));
+        let name = if item.as_object().is_some() {
+            or_str(item.get("patent_no"))
+        } else {
+            String::new()
+        };
+        let source = if name.is_empty() {
+            format!("item[{}]", idx)
+        } else {
+            name
+        };
+        sources.push((
+            source,
+            if item.is_null() {
+                None
+            } else {
+                Some(item.clone())
+            },
+        ));
     }
     let result = scan_portfolio(&sources, today, window, lib);
     let due_ids: Vec<&str> = result.due_soon.iter().map(|e| e.id.as_str()).collect();
@@ -1690,9 +2134,20 @@ fn portfolio_findings(subject: &JsonValue, lib: &Library, basis: &Basis) -> Resu
             PASS
         };
         let anchor = basis.anchor(&anchor_id)?;
-        let msg = format!("组合排期 {}：{}{}", entry.id, entry.kind, if in_due { "（窗口内到期）" } else { "" });
+        let msg = format!(
+            "组合排期 {}：{}{}",
+            entry.id,
+            entry.kind,
+            if in_due { "（窗口内到期）" } else { "" }
+        );
         findings.push(
-            Finding::new(format!("{}:{}", RULE_PORTFOLIO, entry.id), verdict, msg, Some(anchor)).evidence_entries(entry.as_entries()),
+            Finding::new(
+                format!("{}:{}", RULE_PORTFOLIO, entry.id),
+                verdict,
+                msg,
+                Some(anchor),
+            )
+            .evidence_entries(entry.as_entries()),
         );
     }
     let anchor = basis.anchor(CLAUSE_LEDGER)?;
@@ -1743,7 +2198,10 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
     }
     unknown.sort();
     if !unknown.is_empty() {
-        return Err(OrganError::value_error(format!("输入含未知字段：{}", unknown.join(", "))));
+        return Err(OrganError::value_error(format!(
+            "输入含未知字段：{}",
+            unknown.join(", ")
+        )));
     }
     let case_ok = match subject.get("case_id").filter(|v| v.truthy()) {
         Some(v) => {
@@ -1753,10 +2211,17 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
         None => false,
     };
     if !case_ok {
-        return Err(OrganError::value_error("输入缺少 case_id（一次判定运行的稳定标识）"));
+        return Err(OrganError::value_error(
+            "输入缺少 case_id（一次判定运行的稳定标识）",
+        ));
     }
-    if !["patent", "late", "reduction", "portfolio"].iter().any(|k| subject.get(k).is_some()) {
-        return Err(OrganError::value_error("输入至少需要 patent / late / reduction / portfolio 之一"));
+    if !["patent", "late", "reduction", "portfolio"]
+        .iter()
+        .any(|k| subject.get(k).is_some())
+    {
+        return Err(OrganError::value_error(
+            "输入至少需要 patent / late / reduction / portfolio 之一",
+        ));
     }
     let preview = subject.get("preview").map(|v| v.truthy()).unwrap_or(false);
     let lib = library()?;

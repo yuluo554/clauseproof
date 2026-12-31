@@ -12,7 +12,6 @@ use organ_core::ledger::Record;
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 const VERSION: &str = "2026-10-14";
 const SLUG: &str = "safety-fee";
@@ -35,17 +34,45 @@ const RULE_PROGRESS: &str = "fee.progress";
 const RULE_DIFF: &str = "fee.diff";
 const RULE_SUMMARY: &str = "fee.summary";
 
-const ALLOWED_KEYS: [&str; 6] = ["case_id", "profile", "ledger", "progress", "compare", "note"];
-const PROFILE_KEYS: [&str; 15] = [
-    "enterprise_id", "enterprise_name", "industry_id", "year", "basis_kind",
-    "basis_value", "basis_unit", "variant_id", "mine_type", "hazards",
-    "businesses", "revenue", "purchased_cost", "is_contractor", "note",
+const ALLOWED_KEYS: [&str; 6] = [
+    "case_id", "profile", "ledger", "progress", "compare", "note",
 ];
-const MECHANISMS: [&str; 4] = ["by_output", "by_revenue_tiered", "by_revenue_rate", "by_project_cost"];
+const PROFILE_KEYS: [&str; 15] = [
+    "enterprise_id",
+    "enterprise_name",
+    "industry_id",
+    "year",
+    "basis_kind",
+    "basis_value",
+    "basis_unit",
+    "variant_id",
+    "mine_type",
+    "hazards",
+    "businesses",
+    "revenue",
+    "purchased_cost",
+    "is_contractor",
+    "note",
+];
+const MECHANISMS: [&str; 4] = [
+    "by_output",
+    "by_revenue_tiered",
+    "by_revenue_rate",
+    "by_project_cost",
+];
 const IN_SCOPE_INDUSTRIES: [&str; 12] = [
-    "coal", "noncoal_mine", "oil_gas", "construction", "hazardous_chemicals",
-    "transport", "metallurgy", "machinery", "fireworks", "civil_explosives",
-    "weapons", "power",
+    "coal",
+    "noncoal_mine",
+    "oil_gas",
+    "construction",
+    "hazardous_chemicals",
+    "transport",
+    "metallurgy",
+    "machinery",
+    "fireworks",
+    "civil_explosives",
+    "weapons",
+    "power",
 ];
 const STATE_COMPLIANT: &str = "符合";
 const STATE_NONCOMPLIANT: &str = "不符合";
@@ -72,7 +99,7 @@ fn get_str_default(v: &JsonValue, key: &str, default: &str) -> String {
 }
 
 fn truthy_opt(v: Option<&JsonValue>) -> bool {
-    v.map_or(false, |x| x.truthy())
+    v.is_some_and(|x| x.truthy())
 }
 
 fn or_default_truthy(v: Option<&JsonValue>, default: &str) -> String {
@@ -95,7 +122,9 @@ fn dec_of(v: &JsonValue) -> Result<PyDec, String> {
 }
 
 fn quantize_money(value: &PyDec) -> Result<PyDec, String> {
-    value.quantize_exp(-2, true).ok_or_else(|| "quantize".to_string())
+    value
+        .quantize_exp(-2, true)
+        .ok_or_else(|| "quantize".to_string())
 }
 
 fn py_int_opt(v: Option<&JsonValue>) -> Option<i64> {
@@ -105,7 +134,11 @@ fn py_int_opt(v: Option<&JsonValue>) -> Option<i64> {
         Some(JsonValue::Int(i)) => Some(*i),
         Some(JsonValue::BigInt(s)) => s.trim().parse::<i64>().ok(),
         Some(JsonValue::Float(f)) => {
-            if f.is_finite() { Some(f.trunc() as i64) } else { None }
+            if f.is_finite() {
+                Some(f.trunc() as i64)
+            } else {
+                None
+            }
         }
         Some(JsonValue::Str(s)) => s.trim().parse::<i64>().ok(),
         _ => None,
@@ -113,7 +146,10 @@ fn py_int_opt(v: Option<&JsonValue>) -> Option<i64> {
 }
 
 fn sorted_keys(v: &JsonValue) -> Vec<String> {
-    let mut keys: Vec<String> = v.as_object().map(|p| p.iter().map(|(k, _)| k.clone()).collect()).unwrap_or_default();
+    let mut keys: Vec<String> = v
+        .as_object()
+        .map(|p| p.iter().map(|(k, _)| k.clone()).collect())
+        .unwrap_or_default();
     keys.sort();
     keys
 }
@@ -133,7 +169,11 @@ fn days_in_month(y: i32, m: u32) -> u32 {
         4 | 6 | 9 | 11 => 30,
         2 => {
             let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-            if leap { 29 } else { 28 }
+            if leap {
+                29
+            } else {
+                28
+            }
         }
         _ => 0,
     }
@@ -145,7 +185,7 @@ impl Date {
             return Err(format!("year {} is out of range", y));
         }
         if !(1..=12).contains(&m) || d < 1 || d > days_in_month(y, m) {
-            return Err(format!("day is out of range for month"));
+            return Err("day is out of range for month".to_string());
         }
         Ok(Date { y, m, d })
     }
@@ -157,7 +197,9 @@ impl Date {
             return Err(format!("日期字段应为 ISO 字符串：{}", v.py_repr()));
         };
         let bytes = s.as_bytes();
-        if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-'
+        if bytes.len() != 10
+            || bytes[4] != b'-'
+            || bytes[7] != b'-'
             || !bytes[..4].iter().all(|b| b.is_ascii_digit())
             || !bytes[5..7].iter().all(|b| b.is_ascii_digit())
             || !bytes[8..].iter().all(|b| b.is_ascii_digit())
@@ -228,8 +270,11 @@ struct Manifest {
 
 fn version_of(ruleset_id: &str) -> Result<String, String> {
     let parts: Vec<&str> = ruleset_id.split('-').collect();
-    if parts.len() < 2 || !(!parts[1].is_empty() && parts[1].bytes().all(|b| b.is_ascii_digit())) {
-        return Err(format!("无法从 ruleset_id 推导版本年度：{}", quote(ruleset_id)));
+    if parts.len() < 2 || parts[1].is_empty() || !parts[1].bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!(
+            "无法从 ruleset_id 推导版本年度：{}",
+            quote(ruleset_id)
+        ));
     }
     Ok(parts[1].to_string())
 }
@@ -256,7 +301,10 @@ fn build_manifest() -> Result<Manifest, String> {
     if !schema_ok {
         return Err(format!(
             "rules-manifest schema_version 非法：{}",
-            match schema { None => "None".to_string(), Some(v) => v.py_repr() }
+            match schema {
+                None => "None".to_string(),
+                Some(v) => v.py_repr(),
+            }
         ));
     }
     let mut refs: Vec<RRef> = Vec::new();
@@ -379,7 +427,9 @@ impl UnitConverter {
                 return Err(format!("units.json 缺少必需单位：{}", missing.join(", ")));
             }
         }
-        Ok(UnitConverter { factors: factors_map })
+        Ok(UnitConverter {
+            factors: factors_map,
+        })
     }
 
     fn factor(&self, unit: &str) -> Result<&PyDec, String> {
@@ -474,7 +524,12 @@ fn collect_blockers(payload: &JsonValue, root: &str) -> Vec<GateBlocker> {
     entries
         .into_iter()
         .filter(|(_, _, status, _)| status != "verified" && status != "input_required")
-        .map(|(path, clause, status, reason)| GateBlocker { path, clause, status, reason })
+        .map(|(path, clause, status, reason)| GateBlocker {
+            path,
+            clause,
+            status,
+            reason,
+        })
         .collect()
 }
 
@@ -493,7 +548,10 @@ fn calc_blockers(ruleset: &JsonValue, industry_id: Option<&str>) -> Vec<GateBloc
                     continue;
                 }
             }
-            blockers.extend(collect_blockers(industry, &format!("industries[{}]", index)));
+            blockers.extend(collect_blockers(
+                industry,
+                &format!("industries[{}]", index),
+            ));
         }
     }
     blockers
@@ -519,18 +577,28 @@ fn check_scope(
             let Some(sp) = spending else {
                 return Err("作用域 check 需提供 spending 规则".to_string());
             };
-            let entries = sp.get("entries").cloned().unwrap_or(JsonValue::Array(vec![]));
+            let entries = sp
+                .get("entries")
+                .cloned()
+                .unwrap_or(JsonValue::Array(vec![]));
             collect_blockers(&entries, "entries")
         }
         _ => {
             let Some(pr) = progress else {
                 return Err("作用域 progress 需提供 progress 规则".to_string());
             };
-            let th = pr.get("thresholds").cloned().unwrap_or(JsonValue::Array(vec![]));
+            let th = pr
+                .get("thresholds")
+                .cloned()
+                .unwrap_or(JsonValue::Array(vec![]));
             collect_blockers(&th, "thresholds")
         }
     };
-    Ok(GateResult { scope: scope.to_string(), ok: blockers.is_empty(), blockers })
+    Ok(GateResult {
+        scope: scope.to_string(),
+        ok: blockers.is_empty(),
+        blockers,
+    })
 }
 
 // ------------------------------------------------------------------ tiered
@@ -566,7 +634,10 @@ impl TierLine {
                     None => JsonValue::Null,
                 },
             ),
-            ("base_in_tier", JsonValue::str(self.base_in_tier.to_py_str())),
+            (
+                "base_in_tier",
+                JsonValue::str(self.base_in_tier.to_py_str()),
+            ),
             (
                 "rate",
                 match &self.rate {
@@ -690,10 +761,18 @@ impl AccrualResult {
                     None => JsonValue::Null,
                 },
             ),
-            ("tiers", JsonValue::Array(self.tiers.iter().map(|l| l.as_json()).collect())),
+            (
+                "tiers",
+                JsonValue::Array(self.tiers.iter().map(|l| l.as_json()).collect()),
+            ),
             (
                 "warnings",
-                JsonValue::Array(self.warnings.iter().map(|w| JsonValue::str(w.clone())).collect()),
+                JsonValue::Array(
+                    self.warnings
+                        .iter()
+                        .map(|w| JsonValue::str(w.clone()))
+                        .collect(),
+                ),
             ),
             ("provenance", JsonValue::Array(self.provenance.clone())),
             ("basis", self.basis.clone().unwrap_or(JsonValue::Null)),
@@ -712,7 +791,10 @@ fn find_industry<'a>(ruleset: &'a JsonValue, industry_id: &str) -> Result<&'a Js
     Err(format!("规则包未登记行业：{}", quote(industry_id)))
 }
 
-fn find_variant<'a>(industry: &'a JsonValue, variant_id: Option<&str>) -> Result<Option<&'a JsonValue>, String> {
+fn find_variant<'a>(
+    industry: &'a JsonValue,
+    variant_id: Option<&str>,
+) -> Result<Option<&'a JsonValue>, String> {
     let variants: &[JsonValue] = industry
         .get("variants")
         .and_then(|v| v.as_array())
@@ -750,7 +832,11 @@ fn find_variant<'a>(industry: &'a JsonValue, variant_id: Option<&str>) -> Result
     }
 }
 
-fn require_value<'a>(node: &'a JsonValue, key: &str, where_: &str) -> Result<&'a JsonValue, String> {
+fn require_value<'a>(
+    node: &'a JsonValue,
+    key: &str,
+    where_: &str,
+) -> Result<&'a JsonValue, String> {
     match node.get(key) {
         None | Some(JsonValue::Null) => Err(format!(
             "{} 的 {} 未落值（status={}）——门控应已拦截；未核对的值绝不参与计算",
@@ -778,7 +864,10 @@ fn prov_of(node: &JsonValue, industry: &JsonValue) -> Vec<JsonValue> {
 fn variant_name_of(variant: Option<&JsonValue>, node: &JsonValue) -> Option<String> {
     match variant {
         None => None,
-        Some(_) => node.get("variant_name").and_then(|v| if v.is_null() { None } else { Some(py_str(v)) }),
+        Some(_) => {
+            node.get("variant_name")
+                .and_then(|v| if v.is_null() { None } else { Some(py_str(v)) })
+        }
     }
 }
 
@@ -857,9 +946,15 @@ fn accrual_compute(ruleset: &JsonValue, request: &AccrualRequest) -> Result<Accr
         });
     }
     if mechanism == "by_revenue_tiered" {
-        let segments = node.get("segments").and_then(|v| v.as_array()).unwrap_or(&[]);
+        let segments = node
+            .get("segments")
+            .and_then(|v| v.as_array())
+            .unwrap_or(&[]);
         if segments.is_empty() {
-            return Err(format!("超额累退行业 {} 缺少 segments", request.industry_id));
+            return Err(format!(
+                "超额累退行业 {} 缺少 segments",
+                request.industry_id
+            ));
         }
         let specs = tiers_from_rules(segments)?;
         let lines = compute_tiered(&request.basis_value, &specs)?;
@@ -878,7 +973,11 @@ fn accrual_compute(ruleset: &JsonValue, request: &AccrualRequest) -> Result<Accr
                 )
             })
             .collect();
-        let formula = format!("超额累退逐段：{} = {} 元", parts.join(" + "), amount.to_py_str());
+        let formula = format!(
+            "超额累退逐段：{} = {} 元",
+            parts.join(" + "),
+            amount.to_py_str()
+        );
         return Ok(AccrualResult {
             amount,
             mechanism: mechanism.to_string(),
@@ -985,7 +1084,12 @@ impl BasisDecision {
             ),
             (
                 "inputs_required",
-                JsonValue::Array(self.inputs_required.iter().map(|s| JsonValue::str(s.clone())).collect()),
+                JsonValue::Array(
+                    self.inputs_required
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "basis_value",
@@ -996,7 +1100,12 @@ impl BasisDecision {
             ),
             (
                 "notes",
-                JsonValue::Array(self.notes.iter().map(|s| JsonValue::str(s.clone())).collect()),
+                JsonValue::Array(
+                    self.notes
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
             ),
         ])
     }
@@ -1007,11 +1116,14 @@ fn choose_mine_variant(
     mine_type: Option<&JsonValue>,
     hazards: &[JsonValue],
 ) -> Result<BasisDecision, String> {
-    let variants: &[JsonValue] = industry.get("variants").and_then(|v| v.as_array()).unwrap_or(&[]);
+    let variants: &[JsonValue] = industry
+        .get("variants")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&[]);
     if variants.is_empty() {
         return Ok(BasisDecision::none(get_str_default(industry, "clause", "")));
     }
-    let mine_type_present = mine_type.map_or(false, |v| !v.is_null());
+    let mine_type_present = mine_type.is_some_and(|v| !v.is_null());
     if !mine_type_present && hazards.is_empty() {
         let mut d = BasisDecision::none(get_str_default(industry, "clause", ""));
         d.kind = "mine_variant".to_string();
@@ -1021,7 +1133,10 @@ fn choose_mine_variant(
     let mut matched: Vec<&JsonValue> = Vec::new();
     for variant in variants {
         let empty = JsonValue::Object(vec![]);
-        let conditions = variant.get("conditions").filter(|v| v.truthy()).unwrap_or(&empty);
+        let conditions = variant
+            .get("conditions")
+            .filter(|v| v.truthy())
+            .unwrap_or(&empty);
         if let Some(mt) = conditions.get("mine_type") {
             if let Some(mine) = mine_type {
                 if mt == mine {
@@ -1029,7 +1144,10 @@ fn choose_mine_variant(
                 }
             }
         }
-        let hz: &[JsonValue] = conditions.get("hazards").and_then(|v| v.as_array()).unwrap_or(&[]);
+        let hz: &[JsonValue] = conditions
+            .get("hazards")
+            .and_then(|v| v.as_array())
+            .unwrap_or(&[]);
         for hazard in hazards {
             if hz.iter().any(|h| h == hazard) {
                 matched.push(variant);
@@ -1039,7 +1157,11 @@ fn choose_mine_variant(
     if matched.is_empty() {
         let hz_repr = format!(
             "[{}]",
-            hazards.iter().map(|h| h.py_repr()).collect::<Vec<_>>().join(", ")
+            hazards
+                .iter()
+                .map(|h| h.py_repr())
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         return Err(format!(
             "行业 {} 未匹配到任何矿井变体（mine_type={}, hazards={}）",
@@ -1088,7 +1210,10 @@ fn choose_mine_variant(
     })
 }
 
-fn resolve_multi_business(ruleset: &JsonValue, businesses: &[JsonValue]) -> Result<BasisDecision, String> {
+fn resolve_multi_business(
+    ruleset: &JsonValue,
+    businesses: &[JsonValue],
+) -> Result<BasisDecision, String> {
     let rule = ruleset
         .get("basis_rules")
         .filter(|v| v.truthy())
@@ -1100,7 +1225,9 @@ fn resolve_multi_business(ruleset: &JsonValue, businesses: &[JsonValue]) -> Resu
     if businesses.is_empty() {
         return Ok(BasisDecision::none(clause));
     }
-    let can_separate = businesses.iter().all(|b| truthy_opt(b.get("separate_accounting")));
+    let can_separate = businesses
+        .iter()
+        .all(|b| truthy_opt(b.get("separate_accounting")));
     if can_separate {
         let notes: Vec<String> = businesses
             .iter()
@@ -1151,7 +1278,9 @@ fn resolve_multi_business(ruleset: &JsonValue, businesses: &[JsonValue]) -> Resu
         .collect();
     let mut d = BasisDecision::none(clause);
     d.kind = "multi_business".to_string();
-    d.chosen_industry = Some(py_str(chosen.get("industry_id").unwrap_or(&JsonValue::Null)));
+    d.chosen_industry = Some(py_str(
+        chosen.get("industry_id").unwrap_or(&JsonValue::Null),
+    ));
     d.excluded = excluded;
     d.notes = vec!["不能分别核算：按营业收入占比最高业务对合计营业收入计提".to_string()];
     Ok(d)
@@ -1184,10 +1313,15 @@ fn resolve_net_basis(
     let ratio = if revenue.is_zero() {
         PyDec::zero()
     } else {
-        purchased_cost.div(&revenue).ok_or_else(|| "division".to_string())?
+        purchased_cost
+            .div(&revenue)
+            .ok_or_else(|| "division".to_string())?
     };
     let q2 = |d: &PyDec| -> String {
-        let q = d.mul(&PyDec::from_i64(100)).quantize_exp(-2, false).unwrap_or_else(|| d.mul(&PyDec::from_i64(100)));
+        let q = d
+            .mul(&PyDec::from_i64(100))
+            .quantize_exp(-2, false)
+            .unwrap_or_else(|| d.mul(&PyDec::from_i64(100)));
         q.to_py_str()
     };
     if ratio.cmp_val(&threshold) == Ordering::Greater {
@@ -1214,10 +1348,18 @@ fn resolve_net_basis(
 
 fn decide_basis(ruleset: &JsonValue, case: &Case) -> Result<BasisDecision, String> {
     let raw = &case.raw;
-    let businesses: &[JsonValue] = raw.get("businesses").filter(|v| v.truthy()).and_then(|v| v.as_array()).unwrap_or(&[]);
+    let businesses: &[JsonValue] = raw
+        .get("businesses")
+        .filter(|v| v.truthy())
+        .and_then(|v| v.as_array())
+        .unwrap_or(&[]);
     if !businesses.is_empty() {
         let multi = resolve_multi_business(ruleset, businesses)?;
-        if multi.chosen_industry.as_ref().map_or(false, |s| !s.is_empty()) {
+        if multi
+            .chosen_industry
+            .as_ref()
+            .is_some_and(|s| !s.is_empty())
+        {
             return Ok(multi);
         }
         if multi.kind != "none" {
@@ -1226,7 +1368,7 @@ fn decide_basis(ruleset: &JsonValue, case: &Case) -> Result<BasisDecision, Strin
     }
     let revenue = raw.get("revenue");
     let is_contractor = truthy_opt(raw.get("is_contractor"));
-    let purchased_present = raw.get("purchased_cost").map_or(false, |v| !v.is_null());
+    let purchased_present = raw.get("purchased_cost").is_some_and(|v| !v.is_null());
     if is_contractor || purchased_present {
         let revenue_dec = match revenue {
             None | Some(JsonValue::Null) => None,
@@ -1242,7 +1384,10 @@ fn decide_basis(ruleset: &JsonValue, case: &Case) -> Result<BasisDecision, Strin
         }
     }
     let industry = find_industry(ruleset, &case.industry_id)?;
-    let variants: &[JsonValue] = industry.get("variants").and_then(|v| v.as_array()).unwrap_or(&[]);
+    let variants: &[JsonValue] = industry
+        .get("variants")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&[]);
     let any_conditions = variants.iter().any(|v| truthy_opt(v.get("conditions")));
     if !variants.is_empty() && any_conditions && case.variant_id.is_none() {
         let hazards: Vec<JsonValue> = raw
@@ -1318,14 +1463,24 @@ impl CheckReport {
         JsonValue::obj(vec![
             ("industry_id", JsonValue::str(self.industry_id.clone())),
             ("counts", counts),
-            ("findings", JsonValue::Array(self.findings.iter().map(|f| f.as_json()).collect())),
-            ("redlines", JsonValue::Array(self.redlines.iter().map(|f| f.as_json()).collect())),
+            (
+                "findings",
+                JsonValue::Array(self.findings.iter().map(|f| f.as_json()).collect()),
+            ),
+            (
+                "redlines",
+                JsonValue::Array(self.redlines.iter().map(|f| f.as_json()).collect()),
+            ),
         ])
     }
 }
 
 fn entry_matches(entry: &JsonValue, item: &LedgerItem) -> bool {
-    let keywords: &[JsonValue] = entry.get("match_keywords").filter(|v| v.truthy()).and_then(|v| v.as_array()).unwrap_or(&[]);
+    let keywords: &[JsonValue] = entry
+        .get("match_keywords")
+        .filter(|v| v.truthy())
+        .and_then(|v| v.as_array())
+        .unwrap_or(&[]);
     if keywords.is_empty() {
         return false;
     }
@@ -1333,7 +1488,11 @@ fn entry_matches(entry: &JsonValue, item: &LedgerItem) -> bool {
     keywords.iter().any(|kw| haystack.contains(&py_str(kw)))
 }
 
-fn check_ledger(rules: &JsonValue, industry_id: &str, items: &[LedgerItem]) -> Result<CheckReport, String> {
+fn check_ledger(
+    rules: &JsonValue,
+    industry_id: &str,
+    items: &[LedgerItem],
+) -> Result<CheckReport, String> {
     if !IN_SCOPE_INDUSTRIES.contains(&industry_id) {
         return Err(format!(
             "行业 {} 的支出范围核查属首期未覆盖（首期：{}），不臆造结论",
@@ -1357,12 +1516,16 @@ fn check_ledger(rules: &JsonValue, industry_id: &str, items: &[LedgerItem]) -> R
     for item in items {
         let allowed: Vec<&JsonValue> = entries
             .iter()
-            .filter(|e| e.get("category").and_then(|v| v.as_str()) == Some("允许") && entry_matches(e, item))
+            .filter(|e| {
+                e.get("category").and_then(|v| v.as_str()) == Some("允许") && entry_matches(e, item)
+            })
             .cloned()
             .collect();
         let forbidden: Vec<&JsonValue> = entries
             .iter()
-            .filter(|e| e.get("category").and_then(|v| v.as_str()) == Some("禁止") && entry_matches(e, item))
+            .filter(|e| {
+                e.get("category").and_then(|v| v.as_str()) == Some("禁止") && entry_matches(e, item)
+            })
             .cloned()
             .collect();
         if !forbidden.is_empty() {
@@ -1402,8 +1565,16 @@ fn check_ledger(rules: &JsonValue, industry_id: &str, items: &[LedgerItem]) -> R
             });
         }
     }
-    let redlines = findings.iter().filter(|f| f.state == STATE_NONCOMPLIANT).cloned().collect();
-    Ok(CheckReport { industry_id: industry_id.to_string(), findings, redlines })
+    let redlines = findings
+        .iter()
+        .filter(|f| f.state == STATE_NONCOMPLIANT)
+        .cloned()
+        .collect();
+    Ok(CheckReport {
+        industry_id: industry_id.to_string(),
+        findings,
+        redlines,
+    })
 }
 
 struct ProgressResult {
@@ -1427,9 +1598,20 @@ impl ProgressResult {
             ("ratio", JsonValue::str(self.ratio.to_py_str())),
             ("threshold", JsonValue::str(self.threshold.to_py_str())),
             ("applicable", JsonValue::Bool(self.applicable)),
-            ("disclosure_required", JsonValue::Bool(self.disclosure_required)),
+            (
+                "disclosure_required",
+                JsonValue::Bool(self.disclosure_required),
+            ),
             ("clause", JsonValue::str(self.clause.clone())),
-            ("points", JsonValue::Array(self.points.iter().map(|p| JsonValue::str(p.clone())).collect())),
+            (
+                "points",
+                JsonValue::Array(
+                    self.points
+                        .iter()
+                        .map(|p| JsonValue::str(p.clone()))
+                        .collect(),
+                ),
+            ),
         ])
     }
 }
@@ -1441,14 +1623,19 @@ fn compute_progress(
     used: PyDec,
     threshold_id: &str,
 ) -> Result<ProgressResult, String> {
-    let thresholds = progress_rules.get("thresholds").and_then(|v| v.as_array()).unwrap_or(&[]);
+    let thresholds = progress_rules
+        .get("thresholds")
+        .and_then(|v| v.as_array())
+        .unwrap_or(&[]);
     let node = thresholds
         .iter()
         .find(|c| c.get("threshold_id").and_then(|v| v.as_str()) == Some(threshold_id));
     let Some(node) = node else {
         return Err(format!("progress.json 未登记门槛：{}", quote(threshold_id)));
     };
-    let thr_v = node.get("threshold").ok_or_else(|| format!("progress.json 未登记门槛：{}", quote(threshold_id)))?;
+    let thr_v = node
+        .get("threshold")
+        .ok_or_else(|| format!("progress.json 未登记门槛：{}", quote(threshold_id)))?;
     let threshold = dec_str(&py_str(thr_v))?;
     let clause = get_str_default(node, "clause", "");
     let points: Vec<String> = node
@@ -1469,7 +1656,9 @@ fn compute_progress(
             points,
         });
     }
-    let raw_ratio = used.div(&accrued).ok_or_else(|| "division by zero".to_string())?;
+    let raw_ratio = used
+        .div(&accrued)
+        .ok_or_else(|| "division by zero".to_string())?;
     let ratio = quantize_money(&raw_ratio)?;
     let disclosure_required = ratio.cmp_val(&threshold) == Ordering::Less;
     Ok(ProgressResult {
@@ -1563,9 +1752,17 @@ impl DiffReport {
             ("counts", counts),
             (
                 "compared_industries",
-                JsonValue::Array(self.compared_industries.iter().map(|s| JsonValue::str(s.clone())).collect()),
+                JsonValue::Array(
+                    self.compared_industries
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
             ),
-            ("items", JsonValue::Array(self.items.iter().map(|i| i.as_json()).collect())),
+            (
+                "items",
+                JsonValue::Array(self.items.iter().map(|i| i.as_json()).collect()),
+            ),
         ])
     }
 }
@@ -1575,7 +1772,11 @@ fn index_ruleset(ruleset: &JsonValue) -> BTreeMap<(String, Option<String>), Json
     if let Some(industries) = ruleset.get("industries").and_then(|v| v.as_array()) {
         for industry in industries {
             let industry_id = py_str(industry.get("industry_id").unwrap_or(&JsonValue::Null));
-            let variants: &[JsonValue] = industry.get("variants").filter(|v| v.truthy()).and_then(|v| v.as_array()).unwrap_or(&[]);
+            let variants: &[JsonValue] = industry
+                .get("variants")
+                .filter(|v| v.truthy())
+                .and_then(|v| v.as_array())
+                .unwrap_or(&[]);
             if variants.is_empty() {
                 let mut node = industry.clone();
                 node.set("_industry_id", JsonValue::str(industry_id.clone()));
@@ -1584,7 +1785,10 @@ fn index_ruleset(ruleset: &JsonValue) -> BTreeMap<(String, Option<String>), Json
             for variant in variants {
                 let mut node = variant.clone();
                 node.set("_industry_id", JsonValue::str(industry_id.clone()));
-                let mech = industry.get("mechanism").cloned().unwrap_or(JsonValue::Null);
+                let mech = industry
+                    .get("mechanism")
+                    .cloned()
+                    .unwrap_or(JsonValue::Null);
                 if !node.contains_key("mechanism") {
                     node.set("mechanism", mech);
                 }
@@ -1599,7 +1803,10 @@ fn index_ruleset(ruleset: &JsonValue) -> BTreeMap<(String, Option<String>), Json
 fn metric_of(node: &JsonValue) -> (Option<String>, Option<String>) {
     let value = node.get("value").filter(|v| !v.is_null()).map(py_str);
     let mut rate = node.get("rate").filter(|v| !v.is_null()).map(py_str);
-    let segments = node.get("segments").filter(|v| v.truthy()).and_then(|v| v.as_array());
+    let segments = node
+        .get("segments")
+        .filter(|v| v.truthy())
+        .and_then(|v| v.as_array());
     if let Some(segs) = segments {
         if value.is_none() && rate.is_none() {
             let parts: Vec<String> = segs
@@ -1704,7 +1911,12 @@ fn compare_rulesets(old_ruleset: &JsonValue, new_ruleset: &JsonValue) -> DiffRep
         .collect();
     compared.sort();
     compared.dedup();
-    DiffReport { old_doc_no: old_doc, new_doc_no: new_doc, items, compared_industries: compared }
+    DiffReport {
+        old_doc_no: old_doc,
+        new_doc_no: new_doc,
+        items,
+        compared_industries: compared,
+    }
 }
 
 // ------------------------------------------------------------------ context + pipeline
@@ -1733,8 +1945,14 @@ impl Context {
     }
     fn coordinate(&self, r: &RRef) -> JsonValue {
         let mut coords = r.as_json();
-        coords.set("next_review", JsonValue::str(self.manifest.next_review.clone()));
-        coords.set("review_interval", JsonValue::str(self.manifest.review_interval.clone()));
+        coords.set(
+            "next_review",
+            JsonValue::str(self.manifest.next_review.clone()),
+        );
+        coords.set(
+            "review_interval",
+            JsonValue::str(self.manifest.review_interval.clone()),
+        );
         coords
     }
 }
@@ -1756,7 +1974,10 @@ impl Case {
     fn as_json(&self) -> JsonValue {
         JsonValue::obj(vec![
             ("enterprise_id", JsonValue::str(self.enterprise_id.clone())),
-            ("enterprise_name", JsonValue::str(self.enterprise_name.clone())),
+            (
+                "enterprise_name",
+                JsonValue::str(self.enterprise_name.clone()),
+            ),
             ("industry_id", JsonValue::str(self.industry_id.clone())),
             ("year", JsonValue::Int(self.year)),
             ("basis_kind", JsonValue::str(self.basis_kind.clone())),
@@ -1784,7 +2005,15 @@ fn build_case(payload: &JsonValue) -> Result<Case, String> {
     if !unknown.is_empty() {
         return Err(format!("企业档案含未知字段：{}", unknown.join(", ")));
     }
-    let required = ["enterprise_id", "enterprise_name", "industry_id", "year", "basis_kind", "basis_value", "basis_unit"];
+    let required = [
+        "enterprise_id",
+        "enterprise_name",
+        "industry_id",
+        "year",
+        "basis_kind",
+        "basis_value",
+        "basis_unit",
+    ];
     let missing: Vec<&str> = required
         .iter()
         .filter(|key| match payload.get(key) {
@@ -1808,7 +2037,10 @@ fn build_case(payload: &JsonValue) -> Result<Case, String> {
     if !(1900..=2200).contains(&year) {
         return Err(format!(
             "year 超出合理范围：{}",
-            payload.get("year").map(|v| v.py_repr()).unwrap_or_else(|| "None".to_string())
+            payload
+                .get("year")
+                .map(|v| v.py_repr())
+                .unwrap_or_else(|| "None".to_string())
         ));
     }
     Ok(Case {
@@ -1819,10 +2051,7 @@ fn build_case(payload: &JsonValue) -> Result<Case, String> {
         basis_kind: py_str(payload.get("basis_kind").unwrap()),
         basis_value,
         basis_unit: py_str(payload.get("basis_unit").unwrap()),
-        variant_id: payload
-            .get("variant_id")
-            .filter(|v| v.truthy())
-            .map(py_str),
+        variant_id: payload.get("variant_id").filter(|v| v.truthy()).map(py_str),
         raw: payload.clone(),
     })
 }
@@ -1838,12 +2067,13 @@ struct CalcReport {
 }
 
 fn compute_calc(ctx: &Context, case: &Case) -> Result<CalcReport, String> {
-    let ref_ = ctx.manifest.resolve_year(case.year)?.clone();
-    let ruleset = ctx.ruleset(&ref_);
+    let ref_ = ctx.manifest.resolve_year(case.year)?;
+    let ruleset = ctx.ruleset(ref_);
     let gate = check_scope(ruleset, "calc", None, None, Some(&case.industry_id))?;
-    let coordinate = ctx.coordinate(&ref_);
+    let coordinate = ctx.coordinate(ref_);
     let mut warnings: Vec<String> = Vec::new();
-    let (basis_value_init, unit_warning) = ctx.units.to_base(&case.basis_value, &case.basis_unit)?;
+    let (basis_value_init, unit_warning) =
+        ctx.units.to_base(&case.basis_value, &case.basis_unit)?;
     if let Some(w) = unit_warning {
         warnings.push(w);
     }
@@ -1871,17 +2101,27 @@ fn compute_calc(ctx: &Context, case: &Case) -> Result<CalcReport, String> {
             inputs_required,
         });
     }
-    let variant_id = case.variant_id.clone().or_else(|| decision.chosen_variant.clone());
+    let variant_id = case
+        .variant_id
+        .clone()
+        .or_else(|| decision.chosen_variant.clone());
     let mut basis_value = basis_value_init;
     if let Some(bv) = &decision.basis_value {
         basis_value = dec_str(bv)?;
-        warnings.push(format!("依据选择：第五十三条净额口径生效——依据量取净额 {} 元", bv));
+        warnings.push(format!(
+            "依据选择：第五十三条净额口径生效——依据量取净额 {} 元",
+            bv
+        ));
     }
     let request = AccrualRequest {
         industry_id: case.industry_id.clone(),
         basis_kind: case.basis_kind.clone(),
         basis_value,
-        basis_unit: if case.basis_kind != "output" { "CNY".to_string() } else { case.basis_unit.clone() },
+        basis_unit: if case.basis_kind != "output" {
+            "CNY".to_string()
+        } else {
+            case.basis_unit.clone()
+        },
         variant_id,
         warnings: warnings.clone(),
     };
@@ -1892,7 +2132,11 @@ fn compute_calc(ctx: &Context, case: &Case) -> Result<CalcReport, String> {
             merged.push(w.clone());
         }
     }
-    let basis_payload = if decision.kind != "none" { Some(decision.as_json()) } else { None };
+    let basis_payload = if decision.kind != "none" {
+        Some(decision.as_json())
+    } else {
+        None
+    };
     if basis_payload.is_some() && result.basis.is_none() {
         result.basis = basis_payload.clone();
     }
@@ -1952,10 +2196,14 @@ enum ProgressOutcome {
     Report(ProgressResult),
 }
 
-fn check_spending(ctx: &Context, case: &Case, items: &[LedgerItem]) -> Result<SpendOutcome, String> {
-    let ref_ = ctx.manifest.resolve_year(case.year)?.clone();
-    let ruleset = ctx.ruleset(&ref_);
-    let rules = ctx.spending(&ref_);
+fn check_spending(
+    ctx: &Context,
+    case: &Case,
+    items: &[LedgerItem],
+) -> Result<SpendOutcome, String> {
+    let ref_ = ctx.manifest.resolve_year(case.year)?;
+    let ruleset = ctx.ruleset(ref_);
+    let rules = ctx.spending(ref_);
     let gate = check_scope(ruleset, "check", Some(rules), None, None)?;
     if !gate.ok {
         return Ok(SpendOutcome::Blocked(gate));
@@ -1971,9 +2219,9 @@ fn progress_for(
     used: PyDec,
     threshold_id: &str,
 ) -> Result<ProgressOutcome, String> {
-    let ref_ = ctx.manifest.resolve_year(case.year)?.clone();
-    let ruleset = ctx.ruleset(&ref_);
-    let rules = ctx.progress(&ref_);
+    let ref_ = ctx.manifest.resolve_year(case.year)?;
+    let ruleset = ctx.ruleset(ref_);
+    let rules = ctx.progress(ref_);
     let gate = check_scope(ruleset, "progress", None, Some(rules), None)?;
     if !gate.ok {
         return Ok(ProgressOutcome::Blocked(gate));
@@ -1983,12 +2231,15 @@ fn progress_for(
 }
 
 fn diff_for(ctx: &Context, from_year: i64, to_year: i64) -> Result<Option<DiffReport>, String> {
-    let old_ref = ctx.manifest.resolve_year(from_year)?.clone();
-    let new_ref = ctx.manifest.resolve_year(to_year)?.clone();
+    let old_ref = ctx.manifest.resolve_year(from_year)?;
+    let new_ref = ctx.manifest.resolve_year(to_year)?;
     if old_ref.ruleset_id == new_ref.ruleset_id {
         return Ok(None);
     }
-    Ok(Some(compare_rulesets(ctx.ruleset(&old_ref), ctx.ruleset(&new_ref))))
+    Ok(Some(compare_rulesets(
+        ctx.ruleset(old_ref),
+        ctx.ruleset(new_ref),
+    )))
 }
 
 // ------------------------------------------------------------------ findings
@@ -2024,22 +2275,40 @@ fn rules_finding(ctx: &Context, basis: &Basis) -> Result<Finding, OrganError> {
     let mut counts: Vec<String> = Vec::new();
     for r in refs {
         let ruleset = ctx.ruleset(r);
-        let n = ruleset.get("industries").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+        let n = ruleset
+            .get("industries")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
         counts.push(format!("{}（{}：行业 {}）", r.doc_no, r.version, n));
     }
     let message = format!(
         "规则包：{}；复核周期 {} / 下次复核 {}",
         counts.join("；"),
-        or_default_truthy(Some(&JsonValue::str(ctx.manifest.review_interval.clone())), "未登记"),
-        or_default_truthy(Some(&JsonValue::str(ctx.manifest.next_review.clone())), "未登记")
+        or_default_truthy(
+            Some(&JsonValue::str(ctx.manifest.review_interval.clone())),
+            "未登记"
+        ),
+        or_default_truthy(
+            Some(&JsonValue::str(ctx.manifest.next_review.clone())),
+            "未登记"
+        )
     );
     let anchor = anchor_fee(basis, CLAUSE_RULES)?;
     let rulesets = JsonValue::Array(refs.iter().map(|r| r.as_json()).collect());
-    Ok(Finding::new(RULE_RULES, PASS, message, Some(anchor)).evidence_entries(vec![
-        ("rulesets".to_string(), rulesets),
-        ("review_interval".to_string(), JsonValue::str(ctx.manifest.review_interval.clone())),
-        ("next_review".to_string(), JsonValue::str(ctx.manifest.next_review.clone())),
-    ]))
+    Ok(
+        Finding::new(RULE_RULES, PASS, message, Some(anchor)).evidence_entries(vec![
+            ("rulesets".to_string(), rulesets),
+            (
+                "review_interval".to_string(),
+                JsonValue::str(ctx.manifest.review_interval.clone()),
+            ),
+            (
+                "next_review".to_string(),
+                JsonValue::str(ctx.manifest.next_review.clone()),
+            ),
+        ]),
+    )
 }
 
 fn gate_finding(scope: &str, gate: &GateResult, basis: &Basis) -> Result<Finding, OrganError> {
@@ -2060,13 +2329,20 @@ fn gate_finding(scope: &str, gate: &GateResult, basis: &Basis) -> Result<Finding
         detail
     );
     let anchor = anchor_fee(basis, CLAUSE_GATE)?;
-    Ok(
-        Finding::new(format!("{}:{}", RULE_GATE, scope), FAIL, message, Some(anchor))
-            .evidence_entries(pairs_of(&gate.as_json())),
+    Ok(Finding::new(
+        format!("{}:{}", RULE_GATE, scope),
+        FAIL,
+        message,
+        Some(anchor),
     )
+    .evidence_entries(pairs_of(&gate.as_json())))
 }
 
-fn calc_findings(report: &CalcReport, version: &str, basis: &Basis) -> Result<Vec<Finding>, OrganError> {
+fn calc_findings(
+    report: &CalcReport,
+    version: &str,
+    basis: &Basis,
+) -> Result<Vec<Finding>, OrganError> {
     let mut findings = Vec::new();
     if let Some(decision) = &report.basis {
         if decision.kind != "none" {
@@ -2087,13 +2363,22 @@ fn calc_findings(report: &CalcReport, version: &str, basis: &Basis) -> Result<Ve
             let message = format!(
                 "依据选择（{}，{}）：{}",
                 decision.kind,
-                if decision.clause.is_empty() { String::new() } else { decision.clause.clone() },
+                if decision.clause.is_empty() {
+                    String::new()
+                } else {
+                    decision.clause.clone()
+                },
                 notes_text
             );
             let anchor = anchor_fee(basis, &clause_id)?;
             findings.push(
-                Finding::new(format!("{}:{}", RULE_BASIS, decision.kind), PASS, message, Some(anchor))
-                    .evidence_entries(pairs_of(&decision.as_json())),
+                Finding::new(
+                    format!("{}:{}", RULE_BASIS, decision.kind),
+                    PASS,
+                    message,
+                    Some(anchor),
+                )
+                .evidence_entries(pairs_of(&decision.as_json())),
             );
         }
     }
@@ -2121,27 +2406,46 @@ fn calc_findings(report: &CalcReport, version: &str, basis: &Basis) -> Result<Ve
     Ok(findings)
 }
 
-fn spending_findings(outcome: &SpendOutcome, version: &str, basis: &Basis) -> Result<Vec<Finding>, OrganError> {
+fn spending_findings(
+    outcome: &SpendOutcome,
+    version: &str,
+    basis: &Basis,
+) -> Result<Vec<Finding>, OrganError> {
     match outcome {
         SpendOutcome::Blocked(gate) => Ok(vec![gate_finding("check", gate, basis)?]),
         SpendOutcome::Report(report) => {
             let mut findings = Vec::new();
             for f in &report.findings {
                 let (verdict, anchor): (&str, Option<&Clause>) = if f.state == STATE_NONCOMPLIANT {
-                    (FAIL, Some(anchor_fee(basis, &spending_clause(version, &f.entry_id))?))
+                    (
+                        FAIL,
+                        Some(anchor_fee(basis, &spending_clause(version, &f.entry_id))?),
+                    )
                 } else if f.state == STATE_NOT_ASSESSED {
                     (NOT_APPLICABLE, None)
                 } else {
-                    (PASS, Some(anchor_fee(basis, &spending_clause(version, &f.entry_id))?))
+                    (
+                        PASS,
+                        Some(anchor_fee(basis, &spending_clause(version, &f.entry_id))?),
+                    )
                 };
-                let clause_text = if f.clause.is_empty() { "无".to_string() } else { f.clause.clone() };
+                let clause_text = if f.clause.is_empty() {
+                    "无".to_string()
+                } else {
+                    f.clause.clone()
+                };
                 let message = format!(
                     "支出 {}（{}）：{}；条款 {}；{}",
                     f.item_key, f.subject, f.state, clause_text, f.reason
                 );
                 findings.push(
-                    Finding::new(format!("{}:{}", RULE_SPENDING, f.item_key), verdict, message, anchor)
-                        .evidence_entries(pairs_of(&f.as_json())),
+                    Finding::new(
+                        format!("{}:{}", RULE_SPENDING, f.item_key),
+                        verdict,
+                        message,
+                        anchor,
+                    )
+                    .evidence_entries(pairs_of(&f.as_json())),
                 );
             }
             Ok(findings)
@@ -2149,7 +2453,11 @@ fn spending_findings(outcome: &SpendOutcome, version: &str, basis: &Basis) -> Re
     }
 }
 
-fn progress_findings(outcome: &ProgressOutcome, version: &str, basis: &Basis) -> Result<Finding, OrganError> {
+fn progress_findings(
+    outcome: &ProgressOutcome,
+    version: &str,
+    basis: &Basis,
+) -> Result<Finding, OrganError> {
     match outcome {
         ProgressOutcome::Blocked(gate) => gate_finding("progress", gate, basis),
         ProgressOutcome::Report(report) => {
@@ -2171,7 +2479,11 @@ fn progress_findings(outcome: &ProgressOutcome, version: &str, basis: &Basis) ->
                     report.threshold.to_py_str()
                 )
             } else {
-                let points = if report.points.is_empty() { "—".to_string() } else { report.points.join("；") };
+                let points = if report.points.is_empty() {
+                    "—".to_string()
+                } else {
+                    report.points.join("；")
+                };
                 format!(
                     "使用进度 {} 达到门槛 {}：无需额外披露（{}）",
                     report.ratio.to_py_str(),
@@ -2191,7 +2503,11 @@ fn diff_finding(report: &DiffReport, basis: &Basis) -> Result<Finding, OrganErro
     let counts_text = if counts.is_empty() {
         "无".to_string()
     } else {
-        counts.iter().map(|(k, n)| format!("{}={}", k, n)).collect::<Vec<_>>().join("、")
+        counts
+            .iter()
+            .map(|(k, n)| format!("{}={}", k, n))
+            .collect::<Vec<_>>()
+            .join("、")
     };
     let message = format!(
         "{} → {} 差异 {} 条（{}）；已比对行业 {} 个",
@@ -2207,7 +2523,11 @@ fn diff_finding(report: &DiffReport, basis: &Basis) -> Result<Finding, OrganErro
 }
 
 fn evidence_get<'a>(finding: &'a Finding, key: &str) -> Option<&'a JsonValue> {
-    finding.evidence.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    finding
+        .evidence
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v)
 }
 
 fn summary_finding(findings: &[Finding], basis: &Basis) -> Result<Finding, OrganError> {
@@ -2229,16 +2549,27 @@ fn summary_finding(findings: &[Finding], basis: &Basis) -> Result<Finding, Organ
     if !spending_findings.is_empty() {
         let mut counts: BTreeMap<String, i64> = BTreeMap::new();
         for f in &spending_findings {
-            let state = evidence_get(f, "state").map(py_str).unwrap_or_else(|| "None".to_string());
+            let state = evidence_get(f, "state")
+                .map(py_str)
+                .unwrap_or_else(|| "None".to_string());
             *counts.entry(state).or_insert(0) += 1;
         }
-        let joined = counts.iter().map(|(k, n)| format!("{}={}", k, n)).collect::<Vec<_>>().join("、");
+        let joined = counts
+            .iter()
+            .map(|(k, n)| format!("{}={}", k, n))
+            .collect::<Vec<_>>()
+            .join("、");
         parts.push(format!("支出 {}", joined));
     }
-    let progress: Vec<&Finding> = findings.iter().filter(|f| f.rule_id == RULE_PROGRESS).collect();
+    let progress: Vec<&Finding> = findings
+        .iter()
+        .filter(|f| f.rule_id == RULE_PROGRESS)
+        .collect();
     if !progress.is_empty() {
         let evidence = &progress[0].evidence;
-        let get = |k: &str| -> Option<&JsonValue> { evidence.iter().find(|(key, _)| key == k).map(|(_, v)| v) };
+        let get = |k: &str| -> Option<&JsonValue> {
+            evidence.iter().find(|(key, _)| key == k).map(|(_, v)| v)
+        };
         if matches!(get("applicable"), Some(JsonValue::Bool(false))) {
             parts.push("使用进度不适用".to_string());
         } else if truthy_opt(get("disclosure_required")) {
@@ -2261,12 +2592,20 @@ fn summary_finding(findings: &[Finding], basis: &Basis) -> Result<Finding, Organ
             ids.join("、"),
             message
         );
-        Ok(Finding::new(RULE_SUMMARY, FAIL, msg, Some(anchor)).evidence_entries(vec![
-            ("blocking".to_string(), JsonValue::Int(fails.len() as i64)),
-            ("total".to_string(), JsonValue::Int(findings.len() as i64)),
-        ]))
+        Ok(
+            Finding::new(RULE_SUMMARY, FAIL, msg, Some(anchor)).evidence_entries(vec![
+                ("blocking".to_string(), JsonValue::Int(fails.len() as i64)),
+                ("total".to_string(), JsonValue::Int(findings.len() as i64)),
+            ]),
+        )
     } else {
-        Ok(Finding::new(RULE_SUMMARY, PASS, format!("无阻断；{}", message), Some(anchor)).evidence_entries(vec![
+        Ok(Finding::new(
+            RULE_SUMMARY,
+            PASS,
+            format!("无阻断；{}", message),
+            Some(anchor),
+        )
+        .evidence_entries(vec![
             ("blocking".to_string(), JsonValue::Int(0)),
             ("total".to_string(), JsonValue::Int(findings.len() as i64)),
         ]))
@@ -2299,7 +2638,10 @@ fn validate_subject(subject: &JsonValue) -> Result<(), OrganError> {
     if !case_id_ok {
         return Err(verr("输入缺少 case_id（一次判定运行的稳定标识）"));
     }
-    if subject.get("profile").map_or(true, |v| v.as_object().is_none()) {
+    if subject
+        .get("profile")
+        .map_or(true, |v| v.as_object().is_none())
+    {
         return Err(verr("输入缺少 profile（企业档案对象）"));
     }
     match subject.get("ledger") {
@@ -2347,7 +2689,11 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
         return to_records(findings);
     }
     if !calc.inputs_required.is_empty() {
-        let clause = calc.basis.as_ref().map(|b| b.clause.clone()).unwrap_or_else(|| String::new());
+        let clause = calc
+            .basis
+            .as_ref()
+            .map(|b| b.clause.clone())
+            .unwrap_or_else(String::new);
         return Err(verr(format!(
             "档案缺少依据选择所需属性，无法判定：{}（条款 {}）",
             calc.inputs_required.join(", "),
@@ -2359,7 +2705,8 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
     let ledger_opt = subject.get("ledger").filter(|v| !v.is_null());
     if let Some(ledger) = ledger_opt {
         let items = build_ledger(ledger).map_err(|e| verr(format!("支出核查不可用：{}", e)))?;
-        let outcome = check_spending(&ctx, &case, &items).map_err(|e| verr(format!("支出核查不可用：{}", e)))?;
+        let outcome = check_spending(&ctx, &case, &items)
+            .map_err(|e| verr(format!("支出核查不可用：{}", e)))?;
         findings.extend(spending_findings(&outcome, &version, basis)?);
     }
 
@@ -2402,18 +2749,29 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
             let fy_v = compare.get("from_year").filter(|v| v.truthy());
             let ty_v = compare.get("to_year").filter(|v| v.truthy());
             let fy = match fy_v {
-                Some(v) => py_int_opt(Some(v)).ok_or_else(|| verr(format!("invalid literal for int() with base 10: {}", py_repr_str(&py_str(v)))))?,
+                Some(v) => py_int_opt(Some(v)).ok_or_else(|| {
+                    verr(format!(
+                        "invalid literal for int() with base 10: {}",
+                        py_repr_str(&py_str(v))
+                    ))
+                })?,
                 None => 2020,
             };
             let ty = match ty_v {
-                Some(v) => py_int_opt(Some(v)).ok_or_else(|| verr(format!("invalid literal for int() with base 10: {}", py_repr_str(&py_str(v)))))?,
+                Some(v) => py_int_opt(Some(v)).ok_or_else(|| {
+                    verr(format!(
+                        "invalid literal for int() with base 10: {}",
+                        py_repr_str(&py_str(v))
+                    ))
+                })?,
                 None => 2024,
             };
             (fy, ty)
         } else {
             (2020, 2024)
         };
-        let diff_report = diff_for(&ctx, from_year, to_year).map_err(|e| verr(format!("双版本对照不可用：{}", e)))?;
+        let diff_report = diff_for(&ctx, from_year, to_year)
+            .map_err(|e| verr(format!("双版本对照不可用：{}", e)))?;
         if let Some(report) = diff_report {
             findings.push(diff_finding(&report, basis)?);
         }

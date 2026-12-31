@@ -51,7 +51,7 @@ fn empty_obj() -> &'static JsonValue {
     E.get_or_init(|| JsonValue::Object(vec![]))
 }
 
-fn or_empty<'a>(v: Option<&'a JsonValue>) -> &'a JsonValue {
+fn or_empty(v: Option<&JsonValue>) -> &JsonValue {
     match v {
         Some(x) if x.truthy() => x,
         _ => empty_obj(),
@@ -102,7 +102,9 @@ fn plain_dec(d: &PyDec) -> String {
 }
 
 fn quantize(value: &PyDec, places: usize, half_up: bool) -> PyDec {
-    value.quantize_exp(-(places as i32), half_up).expect("quantize")
+    value
+        .quantize_exp(-(places as i32), half_up)
+        .expect("quantize")
 }
 
 fn to_text(value: &PyDec, places: usize) -> String {
@@ -113,12 +115,18 @@ fn to_text(value: &PyDec, places: usize) -> String {
     } else {
         text
     };
-    if stripped.is_empty() { "0".to_string() } else { stripped }
+    if stripped.is_empty() {
+        "0".to_string()
+    } else {
+        stripped
+    }
 }
 
 fn ratio_text(value: &PyDec) -> String {
     let percent = value.mul(&PyDec::from_i64(PERCENT));
-    let q = percent.quantize_exp(-RATIO_PLACES, false).expect("quantize");
+    let q = percent
+        .quantize_exp(-RATIO_PLACES, false)
+        .expect("quantize");
     format!("{}%", plain_dec(&q))
 }
 
@@ -127,8 +135,12 @@ fn as_dec(v: &JsonValue) -> Result<PyDec, OrganError> {
         JsonValue::Null => Err(gerr(format!("不可计算的值类型：{}", v.type_name()))),
         JsonValue::Bool(_) => Err(gerr("bool 不是合法数值输入")),
         JsonValue::Int(i) => Ok(PyDec::from_i64(*i)),
-        JsonValue::BigInt(s) => PyDec::parse(s).ok_or_else(|| gerr(format!("无法解析为 Decimal：{}", s))),
-        JsonValue::Float(_) => Err(gerr("禁止 float 进入计算路径；请用字符串或 Decimal 表达数值")),
+        JsonValue::BigInt(s) => {
+            PyDec::parse(s).ok_or_else(|| gerr(format!("无法解析为 Decimal：{}", s)))
+        }
+        JsonValue::Float(_) => Err(gerr(
+            "禁止 float 进入计算路径；请用字符串或 Decimal 表达数值",
+        )),
         JsonValue::Str(s) => PyDec::parse(py_strip(s))
             .ok_or_else(|| gerr(format!("无法解析为 Decimal：{}", py_repr_str(s)))),
         JsonValue::Array(_) | JsonValue::Object(_) => {
@@ -142,7 +154,8 @@ fn as_dec_str(s: &str) -> Result<PyDec, OrganError> {
 }
 
 fn obj_has(v: &JsonValue, k: &str) -> bool {
-    v.as_object().map_or(false, |pairs| pairs.iter().any(|(key, _)| key == k))
+    v.as_object()
+        .is_some_and(|pairs| pairs.iter().any(|(key, _)| key == k))
 }
 
 // ------------------------------------------------------------------ coordinates
@@ -174,7 +187,11 @@ fn py_int_json(v: Option<&JsonValue>) -> Option<i64> {
         Some(JsonValue::Int(i)) => Some(*i),
         Some(JsonValue::BigInt(s)) => s.trim().parse::<i64>().ok(),
         Some(JsonValue::Float(f)) => {
-            if f.is_finite() { Some(f.trunc() as i64) } else { None }
+            if f.is_finite() {
+                Some(f.trunc() as i64)
+            } else {
+                None
+            }
         }
         Some(JsonValue::Str(s)) => s.trim().parse::<i64>().ok(),
         _ => None,
@@ -186,8 +203,8 @@ fn coord_from(
     year: Option<&JsonValue>,
     industry: Option<&JsonValue>,
 ) -> Result<Coord, OrganError> {
-    let std_truthy = standard.map_or(false, |v| v.truthy());
-    let ind_truthy = industry.map_or(false, |v| v.truthy());
+    let std_truthy = standard.is_some_and(|v| v.truthy());
+    let ind_truthy = industry.is_some_and(|v| v.truthy());
     if !std_truthy || !ind_truthy {
         return Err(gerr(format!(
             "坐标字段不得为空：{}/{}/{}",
@@ -211,7 +228,8 @@ fn looks_like_standard(text: &str) -> bool {
         return false;
     }
     let has_digit = text.chars().any(|c| c.is_ascii_digit());
-    let is_lower = text.chars().any(|c| c.is_lowercase()) && !text.chars().any(|c| c.is_uppercase());
+    let is_lower =
+        text.chars().any(|c| c.is_lowercase()) && !text.chars().any(|c| c.is_uppercase());
     has_digit && is_lower
 }
 
@@ -228,7 +246,10 @@ fn normalize_pack(v: &JsonValue) -> JsonValue {
         JsonValue::Float(f) => JsonValue::Str(format!("{:?}", f)),
         JsonValue::Array(items) => JsonValue::Array(items.iter().map(normalize_pack).collect()),
         JsonValue::Object(pairs) => JsonValue::Object(
-            pairs.iter().map(|(k, x)| (k.clone(), normalize_pack(x))).collect(),
+            pairs
+                .iter()
+                .map(|(k, x)| (k.clone(), normalize_pack(x)))
+                .collect(),
         ),
         other => other.clone(),
     }
@@ -252,7 +273,11 @@ fn ghg_data() -> &'static GhgData {
         }
         let units_src = data::json_static(SLUG, "units.json");
         let units_norm: &'static JsonValue = Box::leak(Box::new(normalize_pack(units_src)));
-        GhgData { manifest, packs, units: units_norm }
+        GhgData {
+            manifest,
+            packs,
+            units: units_norm,
+        }
     })
 }
 
@@ -279,7 +304,11 @@ fn iter_entries<'a>(node: &'a JsonValue, path: &str, out: &mut Vec<(String, &'a 
         for k in keys {
             let child = node.get(k).unwrap();
             if child.as_object().is_some() || child.as_array().is_some() {
-                let p = if path.is_empty() { k.clone() } else { format!("{}.{}", path, k) };
+                let p = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{}.{}", path, k)
+                };
                 iter_entries(child, &p, out);
             }
         }
@@ -294,9 +323,15 @@ fn iter_entries<'a>(node: &'a JsonValue, path: &str, out: &mut Vec<(String, &'a 
 
 fn scoped_entries<'a>(pack: &'a JsonValue, scope: Option<&str>) -> Vec<(String, &'a JsonValue)> {
     let mut out = Vec::new();
-    let Some(pairs) = pack.as_object() else { return out };
+    let Some(pairs) = pack.as_object() else {
+        return out;
+    };
     let top_keys: Option<&[&str]> = scope.map(|s| {
-        SCOPE_BLOCKS.iter().find(|(k, _)| *k == s).map(|(_, v)| *v).unwrap_or(&[])
+        SCOPE_BLOCKS
+            .iter()
+            .find(|(k, _)| *k == s)
+            .map(|(_, v)| *v)
+            .unwrap_or(&[])
     });
     let mut keys: Vec<&String> = pairs.iter().map(|(k, _)| k).collect();
     keys.sort();
@@ -322,7 +357,7 @@ fn entry_is_effective(node: &JsonValue) -> bool {
     if status != Some("verified") {
         return false;
     }
-    if node.get("value").map_or(false, |v| v.is_null()) {
+    if node.get("value").is_some_and(|v| v.is_null()) {
         return false;
     }
     true
@@ -376,7 +411,7 @@ impl RulesIndex {
             .manifest
             .get("standards")
             .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().map(|x| py_str(x)).collect())
+            .map(|arr| arr.iter().map(py_str).collect())
             .unwrap_or_default()
     }
 
@@ -394,7 +429,11 @@ impl RulesIndex {
         }
     }
 
-    fn effective_ruleset(&self, coord: &Coord, scope: &str) -> Result<&'static JsonValue, OrganError> {
+    fn effective_ruleset(
+        &self,
+        coord: &Coord,
+        scope: &str,
+    ) -> Result<&'static JsonValue, OrganError> {
         let key = coord.key();
         let pack = self.pack(coord)?;
         let schema = pack.get("schema").and_then(|v| v.as_str());
@@ -426,7 +465,12 @@ impl RulesIndex {
         }
         if !blocked.is_empty() {
             blocked.sort();
-            let sample = blocked.iter().take(5).cloned().collect::<Vec<_>>().join("、");
+            let sample = blocked
+                .iter()
+                .take(5)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("、");
             let more = if blocked.len() <= 5 {
                 String::new()
             } else {
@@ -448,7 +492,10 @@ impl RulesIndex {
                 pending.push(JsonValue::obj(vec![
                     ("entry", JsonValue::str(entry_label(&path, node))),
                     ("path", JsonValue::str(path.clone())),
-                    ("status", node.get("status").cloned().unwrap_or(JsonValue::Null)),
+                    (
+                        "status",
+                        node.get("status").cloned().unwrap_or(JsonValue::Null),
+                    ),
                 ]));
             }
         }
@@ -468,11 +515,9 @@ fn detect_mixed_coordinates(payload: &JsonValue) -> Result<Vec<JsonValue>, Organ
         match node {
             JsonValue::Object(pairs) => {
                 if obj_has(node, "standard") && obj_has(node, "year") && obj_has(node, "industry") {
-                    if let Ok(coord) = coord_from(
-                        node.get("standard"),
-                        node.get("year"),
-                        node.get("industry"),
-                    ) {
+                    if let Ok(coord) =
+                        coord_from(node.get("standard"), node.get("year"), node.get("industry"))
+                    {
                         found.entry(coord.key()).or_insert_with(|| node.clone());
                     }
                 }
@@ -586,7 +631,11 @@ impl UnitTable {
                 }
             }
         }
-        Ok(UnitTable { dims, dim_of, factor })
+        Ok(UnitTable {
+            dims,
+            dim_of,
+            factor,
+        })
     }
 
     fn known(&self, unit: &str) -> bool {
@@ -628,7 +677,9 @@ impl UnitTable {
             )));
         }
         let base_value = value.mul(self.scale(from_unit)?);
-        Ok(base_value.div(self.scale(to_unit)?).expect("nonzero unit factor"))
+        Ok(base_value
+            .div(self.scale(to_unit)?)
+            .expect("nonzero unit factor"))
     }
 }
 
@@ -657,10 +708,17 @@ struct UnitChain<'a> {
 
 impl<'a> UnitChain<'a> {
     fn new(units: &'a UnitTable) -> UnitChain<'a> {
-        UnitChain { units, steps: Vec::new() }
+        UnitChain {
+            units,
+            steps: Vec::new(),
+        }
     }
 
-    fn activity_to_base(&mut self, value: &PyDec, unit: Option<String>) -> Result<(PyDec, Option<String>), OrganError> {
+    fn activity_to_base(
+        &mut self,
+        value: &PyDec,
+        unit: Option<String>,
+    ) -> Result<(PyDec, Option<String>), OrganError> {
         let value = value.clone();
         if is_dimensionless(unit.as_deref()) {
             return Ok((value, unit));
@@ -672,7 +730,11 @@ impl<'a> UnitChain<'a> {
             return Ok((value, Some(base)));
         }
         let converted = self.units.convert(&value, &unit_s, &base)?;
-        let scale = self.units.scale(&unit_s)?.div(self.units.scale(&base)?).expect("div");
+        let scale = self
+            .units
+            .scale(&unit_s)?
+            .div(self.units.scale(&base)?)
+            .expect("div");
         self.steps.push(JsonValue::obj(vec![
             ("target", JsonValue::str("activity")),
             ("from_unit", JsonValue::str(unit_s.clone())),
@@ -717,7 +779,11 @@ impl<'a> UnitChain<'a> {
                 self.units.dimension_of(act_base)?
             )));
         }
-        let scale = self.units.scale(act_base)?.div(self.units.scale(den)?).expect("div");
+        let scale = self
+            .units
+            .scale(act_base)?
+            .div(self.units.scale(den)?)
+            .expect("div");
         if scale == PyDec::from_i64(1) {
             return Ok((value.clone(), emission_unit));
         }
@@ -725,7 +791,10 @@ impl<'a> UnitChain<'a> {
         self.steps.push(JsonValue::obj(vec![
             ("target", JsonValue::str("factor")),
             ("from_unit", JsonValue::str(unit.unwrap_or("None"))),
-            ("to_unit", JsonValue::str(format!("{}{}{}", emission_unit, PER_SEPARATOR, act_base))),
+            (
+                "to_unit",
+                JsonValue::str(format!("{}{}{}", emission_unit, PER_SEPARATOR, act_base)),
+            ),
             ("scale", JsonValue::str(scale.to_py_str())),
         ]));
         Ok((converted, emission_unit))
@@ -739,7 +808,11 @@ impl<'a> UnitChain<'a> {
             return Err(gerr(format!("排放量单位未知：{}", unit)));
         }
         let converted = self.units.convert(value, unit, UNIT_EMISSION)?;
-        let scale = self.units.scale(unit)?.div(self.units.scale(UNIT_EMISSION)?).expect("div");
+        let scale = self
+            .units
+            .scale(unit)?
+            .div(self.units.scale(UNIT_EMISSION)?)
+            .expect("div");
         self.steps.push(JsonValue::obj(vec![
             ("target", JsonValue::str("emission")),
             ("from_unit", JsonValue::str(unit.to_string())),
@@ -765,10 +838,18 @@ fn expr_validate(expr: &JsonValue, path: &str) -> Result<(), OrganError> {
     let op_val = expr.get("op");
     let op = op_val.and_then(|v| v.as_str());
     let Some(op_s) = op else {
-        return Err(gerr(format!("非法运算符 {}，位置 {}", repr_opt(op_val), path)));
+        return Err(gerr(format!(
+            "非法运算符 {}，位置 {}",
+            repr_opt(op_val),
+            path
+        )));
     };
     if !OPS.contains(&op_s) {
-        return Err(gerr(format!("非法运算符 {}，位置 {}", repr_opt(op_val), path)));
+        return Err(gerr(format!(
+            "非法运算符 {}，位置 {}",
+            repr_opt(op_val),
+            path
+        )));
     }
     let mut extra: Vec<String> = expr
         .as_object()
@@ -787,7 +868,7 @@ fn expr_validate(expr: &JsonValue, path: &str) -> Result<(), OrganError> {
     }
     if op_s == "var" || op_s == "const" {
         let r = expr.get("ref");
-        let ok_ref = r.and_then(|v| v.as_str()).map_or(false, |s| !s.is_empty());
+        let ok_ref = r.and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty());
         if !ok_ref {
             return Err(gerr(format!("{} 节点缺少 ref，位置 {}", op_s, path)));
         }
@@ -851,7 +932,11 @@ fn expr_evaluate(expr: &JsonValue, scope: &BTreeMap<String, PyDec>) -> Result<Py
     }
 }
 
-fn lookup_ref(ref_id: &str, scope: &BTreeMap<String, PyDec>, kind: &str) -> Result<PyDec, OrganError> {
+fn lookup_ref(
+    ref_id: &str,
+    scope: &BTreeMap<String, PyDec>,
+    kind: &str,
+) -> Result<PyDec, OrganError> {
     match scope.get(ref_id) {
         Some(v) => Ok(v.clone()),
         None => Err(gerr(format!("表达式引用的{}不存在：{}", kind, ref_id))),
@@ -862,8 +947,15 @@ fn collect_refs(expr: &JsonValue) -> Vec<String> {
     fn visit(node: &JsonValue, refs: &mut BTreeSet<String>) {
         if node.as_object().is_some() {
             let op = node.get("op").and_then(|v| v.as_str());
-            if (op == Some("var") || op == Some("const")) && node.get("ref").and_then(|v| v.as_str()).is_some() {
-                refs.insert(node.get("ref").and_then(|v| v.as_str()).unwrap().to_string());
+            if (op == Some("var") || op == Some("const"))
+                && node.get("ref").and_then(|v| v.as_str()).is_some()
+            {
+                refs.insert(
+                    node.get("ref")
+                        .and_then(|v| v.as_str())
+                        .unwrap()
+                        .to_string(),
+                );
             }
             if let Some(args) = node.get("args").and_then(|v| v.as_array()) {
                 for arg in args {
@@ -880,7 +972,9 @@ fn collect_refs(expr: &JsonValue) -> Vec<String> {
 // ------------------------------------------------------------------ boundary
 
 fn clause_text(clause: Option<&JsonValue>) -> String {
-    let Some(clause) = clause else { return String::new() };
+    let Some(clause) = clause else {
+        return String::new();
+    };
     if !clause.truthy() {
         return String::new();
     }
@@ -900,10 +994,12 @@ fn catalog_of(pack: &JsonValue) -> Result<BTreeMap<String, JsonValue>, OrganErro
     let sources = pack
         .get("boundary")
         .and_then(|b| b.get("sources"))
-        .and_then(|s| s.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+        .and_then(|s| s.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     for src in sources {
         let sid_v = src.get("id");
-        let truthy = sid_v.map_or(false, |v| v.truthy());
+        let truthy = sid_v.is_some_and(|v| v.truthy());
         if !truthy {
             return Err(gerr("规则包排放源条目缺少 id"));
         }
@@ -920,10 +1016,12 @@ fn provided_of(payload: &JsonValue) -> Result<BTreeMap<String, JsonValue>, Organ
     let mut out = BTreeMap::new();
     let sources = payload
         .get("sources")
-        .and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     for item in sources {
         let sid_v = item.get("source_id");
-        let truthy = sid_v.map_or(false, |v| v.truthy());
+        let truthy = sid_v.is_some_and(|v| v.truthy());
         if !truthy {
             return Err(gerr("档案中存在缺少 source_id 的排放源条目"));
         }
@@ -942,7 +1040,7 @@ fn has_activity(item: Option<&JsonValue>) -> bool {
         return false;
     }
     let activity = or_empty(item.get("activity"));
-    activity.get("value").map_or(false, |v| !v.is_null())
+    activity.get("value").is_some_and(|v| !v.is_null())
 }
 
 fn source_report(
@@ -952,7 +1050,7 @@ fn source_report(
 ) -> JsonValue {
     let sid = py_str(src.get("id").unwrap_or(&JsonValue::Null));
     let required = matches!(src.get("required"), Some(JsonValue::Bool(true)));
-    let has_input = provided.get(&sid).map_or(false, |it| has_activity(Some(it)));
+    let has_input = provided.get(&sid).is_some_and(|it| has_activity(Some(it)));
     let included = has_input && (required || include_optional);
     let reason = if included && required {
         "应核算排放源，档案已提供活动数据"
@@ -964,13 +1062,23 @@ fn source_report(
         "非应核算排放源，档案未提供活动数据（排除）"
     };
     let ct = clause_text(src.get("clause"));
-    let reason = if !ct.is_empty() { format!("{}；依据 {}", reason, ct) } else { reason.to_string() };
+    let reason = if !ct.is_empty() {
+        format!("{}；依据 {}", reason, ct)
+    } else {
+        reason.to_string()
+    };
     JsonValue::obj(vec![
         ("id", JsonValue::str(sid)),
         ("name", src.get("name").cloned().unwrap_or(JsonValue::Null)),
-        ("category", src.get("category").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "category",
+            src.get("category").cloned().unwrap_or(JsonValue::Null),
+        ),
         ("required", JsonValue::Bool(required)),
-        ("clause", src.get("clause").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "clause",
+            src.get("clause").cloned().unwrap_or(JsonValue::Null),
+        ),
         ("included", JsonValue::Bool(included)),
         ("reason", JsonValue::str(reason)),
     ])
@@ -991,19 +1099,37 @@ impl BoundaryReport {
     fn to_json(&self) -> JsonValue {
         JsonValue::obj(vec![
             ("coordinate", self.coordinate.clone()),
-            ("coordinate_key", JsonValue::str(self.coordinate_key.clone())),
+            (
+                "coordinate_key",
+                JsonValue::str(self.coordinate_key.clone()),
+            ),
             ("sources", JsonValue::Array(self.sources.clone())),
             (
                 "included",
-                JsonValue::Array(self.included.iter().map(|s| JsonValue::str(s.clone())).collect()),
+                JsonValue::Array(
+                    self.included
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "excluded",
-                JsonValue::Array(self.excluded.iter().map(|s| JsonValue::str(s.clone())).collect()),
+                JsonValue::Array(
+                    self.excluded
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
             ),
             (
                 "missing_inputs",
-                JsonValue::Array(self.missing_inputs.iter().map(|s| JsonValue::str(s.clone())).collect()),
+                JsonValue::Array(
+                    self.missing_inputs
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
             ),
             ("required_count", JsonValue::Int(self.required_count as i64)),
             ("included_count", JsonValue::Int(self.included_count as i64)),
@@ -1020,7 +1146,11 @@ fn identify_boundary(
 ) -> Result<BoundaryReport, OrganError> {
     let catalog = catalog_of(pack)?;
     let provided = provided_of(payload)?;
-    let unknown: Vec<String> = provided.keys().filter(|k| !catalog.contains_key(*k)).cloned().collect();
+    let unknown: Vec<String> = provided
+        .keys()
+        .filter(|k| !catalog.contains_key(*k))
+        .cloned()
+        .collect();
     if !unknown.is_empty() {
         return Err(gerr(format!(
             "档案含规则包未定义的排放源 id：{}（坐标 {}）",
@@ -1035,7 +1165,12 @@ fn identify_boundary(
     let included: Vec<String> = sources
         .iter()
         .filter(|s| matches!(s.get("included"), Some(JsonValue::Bool(true))))
-        .map(|s| s.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string())
+        .map(|s| {
+            s.get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        })
         .collect();
     let missing_inputs: Vec<String> = sources
         .iter()
@@ -1043,7 +1178,12 @@ fn identify_boundary(
             matches!(s.get("required"), Some(JsonValue::Bool(true)))
                 && !matches!(s.get("included"), Some(JsonValue::Bool(true)))
         })
-        .map(|s| s.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string())
+        .map(|s| {
+            s.get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        })
         .collect();
     let excluded: Vec<String> = sources
         .iter()
@@ -1051,7 +1191,12 @@ fn identify_boundary(
             !matches!(s.get("included"), Some(JsonValue::Bool(true)))
                 && !matches!(s.get("required"), Some(JsonValue::Bool(true)))
         })
-        .map(|s| s.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string())
+        .map(|s| {
+            s.get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
+        })
         .collect();
     let required_count = sources
         .iter()
@@ -1089,7 +1234,11 @@ fn structural_changes(old_src: &JsonValue, new_src: &JsonValue) -> Vec<JsonValue
     changes
 }
 
-fn diff_boundary(coord_old: &Coord, coord_new: &Coord, index: &RulesIndex) -> Result<JsonValue, OrganError> {
+fn diff_boundary(
+    coord_old: &Coord,
+    coord_new: &Coord,
+    index: &RulesIndex,
+) -> Result<JsonValue, OrganError> {
     if coord_old.standard == coord_new.standard {
         return Err(gerr(format!(
             "双标尺差异需要两个不同通则坐标，收到同一通则：{}",
@@ -1150,7 +1299,12 @@ fn diff_boundary(coord_old: &Coord, coord_new: &Coord, index: &RulesIndex) -> Re
             if !changes.is_empty() {
                 let fields: Vec<String> = changes
                     .iter()
-                    .map(|c| c.get("field").and_then(|v| v.as_str()).unwrap_or("").to_string())
+                    .map(|c| {
+                        c.get("field")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string()
+                    })
                     .collect();
                 return Err(gerr(format!(
                     "排放源 {} 声明 delta_vs_2015={}，但结构字段实际变化 {}（口径不一致）",
@@ -1202,7 +1356,10 @@ fn default_factor_entry<'a>(
     pack: &'a JsonValue,
     category: Option<&str>,
 ) -> (Option<&'a JsonValue>, String) {
-    let defaults = or_empty(pack.get("factors").and_then(|f| f.get("industry_default_values")));
+    let defaults = or_empty(
+        pack.get("factors")
+            .and_then(|f| f.get("industry_default_values")),
+    );
     let by_category = or_empty(defaults.get("by_category"));
     if let Some(cat) = category {
         if !cat.is_empty() {
@@ -1233,10 +1390,12 @@ fn select_factor(
         .get("factors")
         .and_then(|f| f.get("priority"))
         .and_then(|p| p.as_array())
-        .map(|arr| arr.iter().map(|v| py_str(v)).collect())
+        .map(|arr| arr.iter().map(py_str).collect())
         .unwrap_or_default();
     let declared_opt = profile_source.get("factor").filter(|v| v.truthy());
-    let declared_value = declared_opt.and_then(|d| d.get("value")).filter(|v| !v.is_null());
+    let declared_value = declared_opt
+        .and_then(|d| d.get("value"))
+        .filter(|v| !v.is_null());
     if let (Some(declared), Some(val)) = (declared_opt, declared_value) {
         let label_v = declared.get("source");
         let label = label_v.and_then(|v| v.as_str());
@@ -1277,8 +1436,14 @@ fn select_factor(
             }
         }
         let provenance = JsonValue::obj(vec![
-            ("declared_source", declared.get("source").cloned().unwrap_or(JsonValue::Null)),
-            ("ref", declared.get("ref").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "declared_source",
+                declared.get("source").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "ref",
+                declared.get("ref").cloned().unwrap_or(JsonValue::Null),
+            ),
         ]);
         return Ok(FactorSelection {
             value: as_dec(val)?,
@@ -1289,8 +1454,10 @@ fn select_factor(
     }
     let (entry, label) = default_factor_entry(pack, category);
     let usable = match entry {
-        Some(e) => !e.get("value").map_or(true, |v| v.is_null())
-            && e.get("status").and_then(|v| v.as_str()) == Some("verified"),
+        Some(e) => {
+            !e.get("value").map_or(true, |v| v.is_null())
+                && e.get("status").and_then(|v| v.as_str()) == Some("verified")
+        }
         None => false,
     };
     if !usable {
@@ -1302,7 +1469,10 @@ fn select_factor(
     let e = entry.unwrap();
     let provenance = JsonValue::obj(vec![
         ("ref", e.get("ref").cloned().unwrap_or(JsonValue::Null)),
-        ("clause", e.get("clause").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "clause",
+            e.get("clause").cloned().unwrap_or(JsonValue::Null),
+        ),
     ]);
     Ok(FactorSelection {
         value: as_dec(e.get("value").unwrap())?,
@@ -1312,12 +1482,16 @@ fn select_factor(
     })
 }
 
-fn oxidation_ratio(pack: &JsonValue, category: Option<&str>, units: &UnitTable) -> Result<PyDec, OrganError> {
+fn oxidation_ratio(
+    pack: &JsonValue,
+    category: Option<&str>,
+    units: &UnitTable,
+) -> Result<PyDec, OrganError> {
     if category != Some("combustion") {
         return Ok(PyDec::from_i64(1));
     }
     let entry = coefficient(pack, "oxidation_rate")?;
-    let value_ok = entry.get("value").map_or(false, |v| !v.is_null());
+    let value_ok = entry.get("value").is_some_and(|v| !v.is_null());
     if !value_ok || entry.get("status").and_then(|v| v.as_str()) != Some("verified") {
         return Err(gerr("氧化率系数不可用（未核对）：oxidation_rate"));
     }
@@ -1347,11 +1521,13 @@ fn compute(
         None | Some(JsonValue::Null) => return Err(gerr("规则包缺少公式定义")),
         Some(f) => f,
     };
-    let expr = formula.get("expr").ok_or_else(|| gerr("规则包缺少公式定义"))?;
+    let expr = formula
+        .get("expr")
+        .ok_or_else(|| gerr("规则包缺少公式定义"))?;
     expr_validate(expr, "$")?;
     let refs = collect_refs(expr);
 
-    let include_optional = payload.get("include_optional").map_or(false, |v| v.truthy());
+    let include_optional = payload.get("include_optional").is_some_and(|v| v.truthy());
     let report = identify_boundary(payload, coord, pack, include_optional)?;
     if !report.missing_inputs.is_empty() {
         return Err(gerr(format!(
@@ -1378,7 +1554,8 @@ fn compute(
         let (act_value, act_base) = chain.activity_to_base(&act_val_raw, act_unit)?;
         let sel = select_factor(item, pack, category.as_deref())?;
         let factor_unit_str = sel.unit.as_str().map(|s| s.to_string());
-        let (factor_base, emission_unit) = chain.factor_to_base(&sel.value, factor_unit_str.as_deref(), act_base.as_deref())?;
+        let (factor_base, emission_unit) =
+            chain.factor_to_base(&sel.value, factor_unit_str.as_deref(), act_base.as_deref())?;
         let oxidation = oxidation_ratio(pack, category.as_deref(), units)?;
 
         let mut scope: BTreeMap<String, PyDec> = BTreeMap::new();
@@ -1395,13 +1572,22 @@ fn compute(
         let factor_base_unit = format!("{}{}{}", emission_unit, PER_SEPARATOR, act_base_str);
         let line = JsonValue::obj(vec![
             ("source_id", JsonValue::str(sid.clone())),
-            ("source_name", src.get("name").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "source_name",
+                src.get("name").cloned().unwrap_or(JsonValue::Null),
+            ),
             ("category", category_v.clone()),
             (
                 "activity",
                 JsonValue::obj(vec![
-                    ("value", activity.get("value").cloned().unwrap_or(JsonValue::Null)),
-                    ("unit", activity.get("unit").cloned().unwrap_or(JsonValue::Null)),
+                    (
+                        "value",
+                        activity.get("value").cloned().unwrap_or(JsonValue::Null),
+                    ),
+                    (
+                        "unit",
+                        activity.get("unit").cloned().unwrap_or(JsonValue::Null),
+                    ),
                 ]),
             ),
             (
@@ -1428,15 +1614,24 @@ fn compute(
             ),
             ("oxidation_rate", JsonValue::str(oxidation.to_py_str())),
             ("unit_chain", chain.trace()),
-            ("emission", JsonValue::str(to_text(&emission, OUTPUT_PLACES))),
+            (
+                "emission",
+                JsonValue::str(to_text(&emission, OUTPUT_PLACES)),
+            ),
             ("emission_raw", JsonValue::str(emission.to_py_str())),
-            ("clause", src.get("clause").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "clause",
+                src.get("clause").cloned().unwrap_or(JsonValue::Null),
+            ),
             (
                 "provenance",
                 JsonValue::obj(vec![
                     ("rule_entry_id", JsonValue::str(sid.clone())),
                     ("coordinate", JsonValue::str(coord.key())),
-                    ("source_clause", src.get("clause").cloned().unwrap_or(JsonValue::Null)),
+                    (
+                        "source_clause",
+                        src.get("clause").cloned().unwrap_or(JsonValue::Null),
+                    ),
                     ("factor", sel.provenance),
                 ]),
             ),
@@ -1467,7 +1662,10 @@ const TYPE_YOY: &str = "yoy_jump";
 const TYPE_INTENSITY: &str = "intensity_plausibility";
 
 fn threshold_of(pack: &JsonValue, key: &str) -> Result<Option<PyDec>, OrganError> {
-    let entry = pack.get("quality").and_then(|q| q.get("thresholds")).and_then(|t| t.get(key));
+    let entry = pack
+        .get("quality")
+        .and_then(|q| q.get("thresholds"))
+        .and_then(|t| t.get(key));
     let Some(e) = entry else { return Ok(None) };
     if e.as_object().is_none() {
         return Ok(None);
@@ -1492,16 +1690,28 @@ fn make_issue(
         None => rule.get("level").cloned().unwrap_or(JsonValue::Null),
     };
     JsonValue::obj(vec![
-        ("rule_id", rule.get("id").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "rule_id",
+            rule.get("id").cloned().unwrap_or(JsonValue::Null),
+        ),
         ("type", rule.get("type").cloned().unwrap_or(JsonValue::Null)),
         ("level", lvl),
-        ("source_id", match source_id {
-            Some(s) => JsonValue::str(s.to_string()),
-            None => JsonValue::Null,
-        }),
+        (
+            "source_id",
+            match source_id {
+                Some(s) => JsonValue::str(s.to_string()),
+                None => JsonValue::Null,
+            },
+        ),
         ("message", JsonValue::str(message)),
-        ("clause", rule.get("clause").cloned().unwrap_or(JsonValue::Null)),
-        ("advice", rule.get("advice").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "clause",
+            rule.get("clause").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "advice",
+            rule.get("advice").cloned().unwrap_or(JsonValue::Null),
+        ),
     ])
 }
 
@@ -1527,7 +1737,15 @@ fn check_unit_consistency(
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter()
-                .map(|l| (l.get("source_id").and_then(|v| v.as_str()).unwrap_or("").to_string(), l))
+                .map(|l| {
+                    (
+                        l.get("source_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        l,
+                    )
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -1615,7 +1833,9 @@ fn check_magnitude(
     calc: &JsonValue,
     rules_list: &[&JsonValue],
 ) -> Result<Option<Vec<JsonValue>>, OrganError> {
-    let Some(threshold) = threshold_of(pack, "magnitude")? else { return Ok(None) };
+    let Some(threshold) = threshold_of(pack, "magnitude")? else {
+        return Ok(None);
+    };
     let lines = calc.get("lines").and_then(|v| v.as_array()).unwrap_or(&[]);
     if lines.len() < 2 {
         return Ok(Some(Vec::new()));
@@ -1659,14 +1879,21 @@ fn check_yoy(
     rules_list: &[&JsonValue],
     baseline: Option<&JsonValue>,
 ) -> Result<Option<Vec<JsonValue>>, OrganError> {
-    let Some(baseline) = baseline else { return Ok(None) };
-    let Some(threshold) = threshold_of(pack, "yoy")? else { return Ok(None) };
+    let Some(baseline) = baseline else {
+        return Ok(None);
+    };
+    let Some(threshold) = threshold_of(pack, "yoy")? else {
+        return Ok(None);
+    };
     fn map_of(c: &JsonValue) -> BTreeMap<String, &JsonValue> {
         let mut m = BTreeMap::new();
         if let Some(arr) = c.get("lines").and_then(|v| v.as_array()) {
             for line in arr {
                 m.insert(
-                    line.get("source_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    line.get("source_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     line,
                 );
             }
@@ -1681,13 +1908,23 @@ fn check_yoy(
         for sid in common {
             let new_v = activity_value_of(now[sid])?;
             let old_v = activity_value_of(before[sid])?;
-            let (Some(new_value), Some(old_value)) = (new_v, old_v) else { continue };
+            let (Some(new_value), Some(old_value)) = (new_v, old_v) else {
+                continue;
+            };
             if old_value.is_zero() {
                 continue;
             }
             let diff = new_value.sub(&old_value);
-            let diff_abs = if diff.cmp_val(&PyDec::zero()) == Ordering::Less { diff.neg() } else { diff };
-            let old_abs = if old_value.cmp_val(&PyDec::zero()) == Ordering::Less { old_value.neg() } else { old_value.clone() };
+            let diff_abs = if diff.cmp_val(&PyDec::zero()) == Ordering::Less {
+                diff.neg()
+            } else {
+                diff
+            };
+            let old_abs = if old_value.cmp_val(&PyDec::zero()) == Ordering::Less {
+                old_value.neg()
+            } else {
+                old_value.clone()
+            };
             let change = diff_abs.div(&old_abs).expect("nonzero old");
             if change.cmp_val(&threshold) == Ordering::Greater {
                 let msg = format!(
@@ -1710,8 +1947,12 @@ fn check_intensity(
     calc: &JsonValue,
     rules_list: &[&JsonValue],
 ) -> Result<Option<Vec<JsonValue>>, OrganError> {
-    let Some(low) = threshold_of(pack, "intensity_min")? else { return Ok(None) };
-    let Some(high) = threshold_of(pack, "intensity_max")? else { return Ok(None) };
+    let Some(low) = threshold_of(pack, "intensity_min")? else {
+        return Ok(None);
+    };
+    let Some(high) = threshold_of(pack, "intensity_max")? else {
+        return Ok(None);
+    };
     let output = or_empty(profile.get("output"));
     if output.get("value").map_or(true, |v| v.is_null()) {
         return Ok(None);
@@ -1725,7 +1966,8 @@ fn check_intensity(
         total = total.add(&emission_raw_of(line)?);
     }
     let intensity = total.div(&quantity).expect("nonzero quantity");
-    if low.cmp_val(&intensity) != Ordering::Greater && intensity.cmp_val(&high) != Ordering::Greater {
+    if low.cmp_val(&intensity) != Ordering::Greater && intensity.cmp_val(&high) != Ordering::Greater
+    {
         return Ok(Some(Vec::new()));
     }
     let mut issues = Vec::new();
@@ -1766,9 +2008,17 @@ fn run_checks(
     baseline: Option<&JsonValue>,
 ) -> Result<JsonValue, OrganError> {
     let mut by_type: BTreeMap<String, Vec<&JsonValue>> = BTreeMap::new();
-    if let Some(rules) = pack.get("quality").and_then(|q| q.get("rules")).and_then(|r| r.as_array()) {
+    if let Some(rules) = pack
+        .get("quality")
+        .and_then(|q| q.get("rules"))
+        .and_then(|r| r.as_array())
+    {
         for rule in rules {
-            let key = rule.get("type").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let key = rule
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             by_type.entry(key).or_default().push(rule);
         }
     }
@@ -1813,7 +2063,14 @@ fn run_checks(
     } else {
         check_unit_consistency(units, profile, calc, &unit_rules)?
     };
-    dispatch(TYPE_UNIT, res_unit, &unit_rules, &mut executed, &mut issues, &mut skipped);
+    dispatch(
+        TYPE_UNIT,
+        res_unit,
+        &unit_rules,
+        &mut executed,
+        &mut issues,
+        &mut skipped,
+    );
 
     let mag_rules: Vec<&JsonValue> = by_type.get(TYPE_MAGNITUDE).cloned().unwrap_or_default();
     let res_mag = if mag_rules.is_empty() {
@@ -1821,7 +2078,14 @@ fn run_checks(
     } else {
         check_magnitude(pack, calc, &mag_rules)?
     };
-    dispatch(TYPE_MAGNITUDE, res_mag, &mag_rules, &mut executed, &mut issues, &mut skipped);
+    dispatch(
+        TYPE_MAGNITUDE,
+        res_mag,
+        &mag_rules,
+        &mut executed,
+        &mut issues,
+        &mut skipped,
+    );
 
     let yoy_rules: Vec<&JsonValue> = by_type.get(TYPE_YOY).cloned().unwrap_or_default();
     let res_yoy = if yoy_rules.is_empty() {
@@ -1829,7 +2093,14 @@ fn run_checks(
     } else {
         check_yoy(pack, calc, &yoy_rules, baseline)?
     };
-    dispatch(TYPE_YOY, res_yoy, &yoy_rules, &mut executed, &mut issues, &mut skipped);
+    dispatch(
+        TYPE_YOY,
+        res_yoy,
+        &yoy_rules,
+        &mut executed,
+        &mut issues,
+        &mut skipped,
+    );
 
     let int_rules: Vec<&JsonValue> = by_type.get(TYPE_INTENSITY).cloned().unwrap_or_default();
     let res_int = if int_rules.is_empty() {
@@ -1837,7 +2108,14 @@ fn run_checks(
     } else {
         check_intensity(pack, profile, calc, &int_rules)?
     };
-    dispatch(TYPE_INTENSITY, res_int, &int_rules, &mut executed, &mut issues, &mut skipped);
+    dispatch(
+        TYPE_INTENSITY,
+        res_int,
+        &int_rules,
+        &mut executed,
+        &mut issues,
+        &mut skipped,
+    );
 
     for v in by_type.values() {
         rules_total += v.len();
@@ -1849,13 +2127,19 @@ fn run_checks(
         ("info", JsonValue::Int(0)),
     ]);
     for issue in &issues {
-        let lvl = issue.get("level").map(py_str).unwrap_or_else(|| "None".to_string());
+        let lvl = issue
+            .get("level")
+            .map(py_str)
+            .unwrap_or_else(|| "None".to_string());
         let cur = counts.get(&lvl).and_then(|v| v.as_i64()).unwrap_or(0);
         counts.set(&lvl, JsonValue::Int(cur + 1));
     }
 
     let rank = |lvl: &str| -> usize {
-        LEVELS.iter().position(|l| *l == lvl).unwrap_or(LEVELS.len())
+        LEVELS
+            .iter()
+            .position(|l| *l == lvl)
+            .unwrap_or(LEVELS.len())
     };
     let mut ordered = issues.clone();
     ordered.sort_by(|a, b| {
@@ -1863,13 +2147,25 @@ fn run_checks(
         let lb = b.get("level").and_then(|v| v.as_str()).unwrap_or("");
         let ka = (
             rank(la),
-            a.get("rule_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            a.get("source_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            a.get("rule_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            a.get("source_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
         );
         let kb = (
             rank(lb),
-            b.get("rule_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            b.get("source_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            b.get("rule_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            b.get("source_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
         );
         ka.cmp(&kb)
     });
@@ -1926,7 +2222,11 @@ fn scalar_from_raw(v: Option<&JsonValue>, label: &str) -> Result<Option<PyDec>, 
         }
         JsonValue::Int(i) => Ok(Some(PyDec::from_i64(*i))),
         JsonValue::BigInt(s) => Ok(Some(PyDec::parse(s).ok_or_else(|| {
-            gerr(format!("配额试算输入 {} 无法解析为数值：{}", label, py_repr_str(s)))
+            gerr(format!(
+                "配额试算输入 {} 无法解析为数值：{}",
+                label,
+                py_repr_str(s)
+            ))
         })?)),
         JsonValue::Str(s) => match PyDec::parse(py_strip(s)) {
             Some(d) => Ok(Some(d)),
@@ -1940,7 +2240,10 @@ fn scalar_from_raw(v: Option<&JsonValue>, label: &str) -> Result<Option<PyDec>, 
     }
 }
 
-fn scalar_param(params: &BTreeMap<String, ParamVal>, key: &str) -> Result<Option<PyDec>, OrganError> {
+fn scalar_param(
+    params: &BTreeMap<String, ParamVal>,
+    key: &str,
+) -> Result<Option<PyDec>, OrganError> {
     match params.get(key) {
         None => Ok(None),
         Some(ParamVal::Dec(d)) => Ok(d.clone()),
@@ -1964,7 +2267,9 @@ fn trial_inputs(params: &BTreeMap<String, ParamVal>) -> Result<QuotaInputs, Orga
     })
 }
 
-fn quota_inputs_from_profile(profile: &JsonValue) -> Result<Vec<(String, Option<PyDec>)>, OrganError> {
+fn quota_inputs_from_profile(
+    profile: &JsonValue,
+) -> Result<Vec<(String, Option<PyDec>)>, OrganError> {
     let mut explicit: Vec<(String, JsonValue)> = Vec::new();
     if let Some(obj) = profile.get("quota_inputs").filter(|v| v.truthy()) {
         if let Some(pairs) = obj.as_object() {
@@ -1992,7 +2297,7 @@ fn quota_inputs_from_profile(profile: &JsonValue) -> Result<Vec<(String, Option<
     Ok(out)
 }
 
-fn pof<'a>(v: Option<&'a JsonValue>) -> &'a JsonValue {
+fn pof(v: Option<&JsonValue>) -> &JsonValue {
     match v {
         Some(x) if x.truthy() => x,
         _ => empty_obj(),
@@ -2030,7 +2335,7 @@ fn resolve_param(
     if let Some(e) = entry {
         if e.as_object().is_some()
             && e.get("status").and_then(|v| v.as_str()) == Some("verified")
-            && e.get("value").map_or(false, |v| !v.is_null())
+            && e.get("value").is_some_and(|v| !v.is_null())
         {
             return Ok((as_dec(e.get("value").unwrap())?, "ruleset".to_string()));
         }
@@ -2039,7 +2344,9 @@ fn resolve_param(
         return Ok((s.clone(), "caller".to_string()));
     }
     if let Some(e) = entry {
-        if e.as_object().is_some() && e.get("status").and_then(|v| v.as_str()) == Some("input_required") {
+        if e.as_object().is_some()
+            && e.get("status").and_then(|v| v.as_str()) == Some("input_required")
+        {
             let note = {
                 let clause = or_empty(e.get("clause"));
                 match clause.get("note") {
@@ -2057,13 +2364,16 @@ fn resolve_param(
     Err(gerr(format!("配额参数 {} 不可用（未核对或缺失）", label)))
 }
 
-fn resolve_method(pack: &JsonValue, override_v: Option<&JsonValue>) -> Result<JsonValue, OrganError> {
+fn resolve_method(
+    pack: &JsonValue,
+    override_v: Option<&JsonValue>,
+) -> Result<JsonValue, OrganError> {
     let quota = pof(pack.get("quota"));
     let allowed: Vec<String> = quota
         .get("allowed_methods")
         .filter(|v| v.truthy())
         .and_then(|v| v.as_array())
-        .map(|arr| arr.iter().map(|x| py_str(x)).collect())
+        .map(|arr| arr.iter().map(py_str).collect())
         .unwrap_or_default();
     let method: Option<&JsonValue> = match override_v {
         Some(v) if v.truthy() => Some(v),
@@ -2088,7 +2398,11 @@ fn resolve_method(pack: &JsonValue, override_v: Option<&JsonValue>) -> Result<Js
     Ok(m.clone())
 }
 
-fn derive_alpha(pack: &JsonValue, benchmark: &PyDec, intensity: &PyDec) -> Result<(PyDec, PyDec), OrganError> {
+fn derive_alpha(
+    pack: &JsonValue,
+    benchmark: &PyDec,
+    intensity: &PyDec,
+) -> Result<(PyDec, PyDec), OrganError> {
     let derivation = pof(pack.get("quota").and_then(|q| q.get("derivation")));
     let slope = verified_entry(derivation.get("slope"), "quota.derivation.slope")?;
     let band = verified_entry(derivation.get("band"), "quota.derivation.band")?;
@@ -2096,7 +2410,10 @@ fn derive_alpha(pack: &JsonValue, benchmark: &PyDec, intensity: &PyDec) -> Resul
     if benchmark.is_zero() {
         return Err(gerr("行业平衡值（BP）为 0，无法计算碳排放强度偏离度"));
     }
-    let x = benchmark.sub(intensity).div(benchmark).expect("nonzero benchmark");
+    let x = benchmark
+        .sub(intensity)
+        .div(benchmark)
+        .expect("nonzero benchmark");
     if x.cmp_val(&band) != Ordering::Less {
         return Ok((cap, x));
     }
@@ -2130,7 +2447,9 @@ fn compute_quota(
         notes.push("规则包声明本坐标不适用配额试算（method=none），未产生配额量".to_string());
     } else if method_s == "benchmark" {
         let Some(output) = supplied.output.clone() else {
-            return Err(gerr("基准法试算需要产量/发电量（output）——试算层不得静默取 0"));
+            return Err(gerr(
+                "基准法试算需要产量/发电量（output）——试算层不得静默取 0",
+            ));
         };
         let (benchmark, bm_source) = resolve_param(
             entry_of(pack, "quota.params.benchmark_value"),
@@ -2143,7 +2462,10 @@ fn compute_quota(
             supplied.correction_factor.as_ref(),
         )?;
         allocated = Some(output.mul(&benchmark).mul(&factor));
-        parameters.push(("output".to_string(), JsonValue::str(to_text(&output, QUOTA_PLACES))));
+        parameters.push((
+            "output".to_string(),
+            JsonValue::str(to_text(&output, QUOTA_PLACES)),
+        ));
         parameters.push((
             "benchmark_value".to_string(),
             JsonValue::obj(vec![
@@ -2188,9 +2510,18 @@ fn compute_quota(
                     ("source", JsonValue::str(bm_source)),
                 ]),
             ));
-            parameters.push(("output".to_string(), JsonValue::str(to_text(&output, QUOTA_PLACES))));
-            parameters.push(("intensity".to_string(), JsonValue::str(to_text(&intensity, QUOTA_PLACES))));
-            parameters.push(("deviation".to_string(), JsonValue::str(to_text(&dev, QUOTA_PLACES))));
+            parameters.push((
+                "output".to_string(),
+                JsonValue::str(to_text(&output, QUOTA_PLACES)),
+            ));
+            parameters.push((
+                "intensity".to_string(),
+                JsonValue::str(to_text(&intensity, QUOTA_PLACES)),
+            ));
+            parameters.push((
+                "deviation".to_string(),
+                JsonValue::str(to_text(&dev, QUOTA_PLACES)),
+            ));
         }
         let one_plus = PyDec::from_i64(1).add(&alpha);
         allocated = Some(actual_value.mul(&one_plus));
@@ -2211,7 +2542,10 @@ fn compute_quota(
             ));
         };
         allocated = Some(output.mul(&intensity));
-        parameters.push(("output".to_string(), JsonValue::str(to_text(&output, QUOTA_PLACES))));
+        parameters.push((
+            "output".to_string(),
+            JsonValue::str(to_text(&output, QUOTA_PLACES)),
+        ));
         parameters.push((
             "historical_intensity".to_string(),
             JsonValue::obj(vec![
@@ -2238,14 +2572,26 @@ fn compute_quota(
             (Some(gap), ratio, "ok")
         }
     };
-    let disclaimer = pof(pack.get("report")).get("disclaimer").cloned().unwrap_or(JsonValue::Null);
+    let disclaimer = pof(pack.get("report"))
+        .get("disclaimer")
+        .cloned()
+        .unwrap_or(JsonValue::Null);
     Ok(JsonValue::obj(vec![
         ("schema", JsonValue::str("ghg-quotaresult/v1")),
         ("coordinate", JsonValue::str(coord.key())),
         ("method", method_json.clone()),
-        ("method_clause", quota.get("method_clause").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "method_clause",
+            quota
+                .get("method_clause")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
         ("status", JsonValue::str(status)),
-        ("actual", JsonValue::str(to_text(&actual_value, QUOTA_PLACES))),
+        (
+            "actual",
+            JsonValue::str(to_text(&actual_value, QUOTA_PLACES)),
+        ),
         (
             "allocated",
             match &allocated {
@@ -2304,7 +2650,10 @@ fn compute_quota(
 
 fn validate_subject(subject: &JsonValue) -> Result<(), OrganError> {
     if subject.as_object().is_none() {
-        return Err(gerr(format!("输入必须是 JSON 对象，得到 {}", subject.type_name())));
+        return Err(gerr(format!(
+            "输入必须是 JSON 对象，得到 {}",
+            subject.type_name()
+        )));
     }
     let profile = subject.get("profile");
     let Some(profile) = profile.filter(|p| p.as_object().is_some()) else {
@@ -2314,7 +2663,7 @@ fn validate_subject(subject: &JsonValue) -> Result<(), OrganError> {
         None => {}
         Some(JsonValue::Array(items)) => {
             for item in items {
-                let sid_ok = item.get("source_id").map_or(false, |v| v.truthy());
+                let sid_ok = item.get("source_id").is_some_and(|v| v.truthy());
                 if item.as_object().is_none() || !sid_ok {
                     return Err(gerr("profile.sources 条目必须是含 source_id 的对象"));
                 }
@@ -2357,7 +2706,10 @@ fn gate_findings(
         if matches!(report.get("effective"), Some(JsonValue::Bool(true))) {
             continue;
         }
-        let pending_count = report.get("pending_count").and_then(|v| v.as_i64()).unwrap_or(0);
+        let pending_count = report
+            .get("pending_count")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
         let entries: Vec<String> = report
             .get("pending")
             .and_then(|v| v.as_array())
@@ -2384,7 +2736,10 @@ fn gate_findings(
         .evidence_entries(vec![
             ("coordinate".to_string(), JsonValue::str(coord.key())),
             ("scope".to_string(), JsonValue::str(scope.clone())),
-            ("pending".to_string(), report.get("pending").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "pending".to_string(),
+                report.get("pending").cloned().unwrap_or(JsonValue::Null),
+            ),
         ]);
         findings.push(f);
     }
@@ -2396,7 +2751,9 @@ fn source_findings(result: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, Or
     let sources = result
         .get("boundary")
         .and_then(|b| b.get("sources"))
-        .and_then(|s| s.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+        .and_then(|s| s.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     for source in &sources {
         let sid = source.get("id").map(py_str).unwrap_or_default();
         let reason = source.get("reason").map(py_str).unwrap_or_default();
@@ -2425,12 +2782,17 @@ fn source_findings(result: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, Or
     }
     let lines = result
         .get("lines")
-        .and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     let unit = result.get("unit").map(py_str).unwrap_or_default();
     for line in &lines {
         let sid = line.get("source_id").map(py_str).unwrap_or_default();
         let activity = line.get("activity").cloned().unwrap_or(JsonValue::Null);
-        let act_value = activity.get("value").map(py_str).unwrap_or_else(|| "None".to_string());
+        let act_value = activity
+            .get("value")
+            .map(py_str)
+            .unwrap_or_else(|| "None".to_string());
         let act_unit = or_dash(activity.get("unit"));
         let factor = line.get("factor").cloned().unwrap_or(JsonValue::Null);
         let factor_value = factor.get("value").map(py_str).unwrap_or_default();
@@ -2449,14 +2811,42 @@ fn source_findings(result: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, Or
         )
         .evidence_entries(vec![
             ("source_id".to_string(), JsonValue::str(sid.clone())),
-            ("activity".to_string(), line.get("activity").cloned().unwrap_or(JsonValue::Null)),
-            ("activity_base".to_string(), line.get("activity_base").cloned().unwrap_or(JsonValue::Null)),
-            ("factor".to_string(), line.get("factor").cloned().unwrap_or(JsonValue::Null)),
-            ("factor_base".to_string(), line.get("factor_base").cloned().unwrap_or(JsonValue::Null)),
-            ("oxidation_rate".to_string(), line.get("oxidation_rate").cloned().unwrap_or(JsonValue::Null)),
-            ("emission".to_string(), line.get("emission").cloned().unwrap_or(JsonValue::Null)),
-            ("unit_chain".to_string(), line.get("unit_chain").cloned().unwrap_or(JsonValue::Null)),
-            ("provenance".to_string(), line.get("provenance").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "activity".to_string(),
+                line.get("activity").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "activity_base".to_string(),
+                line.get("activity_base")
+                    .cloned()
+                    .unwrap_or(JsonValue::Null),
+            ),
+            (
+                "factor".to_string(),
+                line.get("factor").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "factor_base".to_string(),
+                line.get("factor_base").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "oxidation_rate".to_string(),
+                line.get("oxidation_rate")
+                    .cloned()
+                    .unwrap_or(JsonValue::Null),
+            ),
+            (
+                "emission".to_string(),
+                line.get("emission").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "unit_chain".to_string(),
+                line.get("unit_chain").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "provenance".to_string(),
+                line.get("provenance").cloned().unwrap_or(JsonValue::Null),
+            ),
         ]);
         findings.push(f);
     }
@@ -2465,10 +2855,18 @@ fn source_findings(result: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, Or
 
 fn quality_findings(report: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, OrganError> {
     let mut findings = Vec::new();
-    let issues = report.get("issues").and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+    let issues = report
+        .get("issues")
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     for issue in &issues {
         let level = issue.get("level").map(py_str).unwrap_or_default();
-        let verdict = if level == "error" { FAIL } else { NOT_APPLICABLE };
+        let verdict = if level == "error" {
+            FAIL
+        } else {
+            NOT_APPLICABLE
+        };
         let rule_id = issue.get("rule_id").map(py_str).unwrap_or_default();
         let source_id = issue.get("source_id").and_then(|v| v.as_str());
         let src_label = match source_id {
@@ -2490,17 +2888,34 @@ fn quality_findings(report: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, O
             Some(anchor),
         )
         .evidence_entries(vec![
-            ("rule_id".to_string(), issue.get("rule_id").cloned().unwrap_or(JsonValue::Null)),
-            ("type".to_string(), issue.get("type").cloned().unwrap_or(JsonValue::Null)),
-            ("level".to_string(), issue.get("level").cloned().unwrap_or(JsonValue::Null)),
-            ("source_id".to_string(), issue.get("source_id").cloned().unwrap_or(JsonValue::Null)),
-            ("clause".to_string(), issue.get("clause").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "rule_id".to_string(),
+                issue.get("rule_id").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "type".to_string(),
+                issue.get("type").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "level".to_string(),
+                issue.get("level").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "source_id".to_string(),
+                issue.get("source_id").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "clause".to_string(),
+                issue.get("clause").cloned().unwrap_or(JsonValue::Null),
+            ),
         ]);
         findings.push(f);
     }
     let skips = report
         .get("rules_skipped")
-        .and_then(|v| v.as_array()).map(|a| a.to_vec()).unwrap_or_default();
+        .and_then(|v| v.as_array())
+        .map(|a| a.to_vec())
+        .unwrap_or_default();
     for skip in &skips {
         let typ = skip.get("type").map(py_str).unwrap_or_default();
         let reason = skip.get("reason").map(py_str).unwrap_or_default();
@@ -2513,13 +2928,27 @@ fn quality_findings(report: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, O
         let f = Finding::new(
             format!("{}:{}", RULE_QUALITY_SKIP, typ),
             NOT_APPLICABLE,
-            format!("校核检查 {} 未执行：{}（规则 {}）", typ, reason, rule_ids.join("、")),
+            format!(
+                "校核检查 {} 未执行：{}（规则 {}）",
+                typ,
+                reason,
+                rule_ids.join("、")
+            ),
             Some(anchor),
         )
         .evidence_entries(vec![
-            ("type".to_string(), skip.get("type").cloned().unwrap_or(JsonValue::Null)),
-            ("reason".to_string(), skip.get("reason").cloned().unwrap_or(JsonValue::Null)),
-            ("rule_ids".to_string(), skip.get("rule_ids").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "type".to_string(),
+                skip.get("type").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "reason".to_string(),
+                skip.get("reason").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "rule_ids".to_string(),
+                skip.get("rule_ids").cloned().unwrap_or(JsonValue::Null),
+            ),
         ]);
         findings.push(f);
     }
@@ -2535,7 +2964,11 @@ fn quota_findings(report: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, Org
             .and_then(|v| v.as_array())
             .map(|arr| arr.iter().map(py_str).collect())
             .unwrap_or_default();
-        let notes_text = if notes.is_empty() { "无备注".to_string() } else { notes.join("；") };
+        let notes_text = if notes.is_empty() {
+            "无备注".to_string()
+        } else {
+            notes.join("；")
+        };
         let anchor = basis.anchor(C_QUOTA)?;
         let f = Finding::new(
             RULE_QUOTA,
@@ -2544,11 +2977,20 @@ fn quota_findings(report: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, Org
             Some(anchor),
         )
         .evidence_entries(vec![
-            ("method".to_string(), report.get("method").cloned().unwrap_or(JsonValue::Null)),
-            ("status".to_string(), report.get("status").cloned().unwrap_or(JsonValue::Null)),
+            (
+                "method".to_string(),
+                report.get("method").cloned().unwrap_or(JsonValue::Null),
+            ),
+            (
+                "status".to_string(),
+                report.get("status").cloned().unwrap_or(JsonValue::Null),
+            ),
             (
                 "disclaimer_required".to_string(),
-                report.get("disclaimer_required").cloned().unwrap_or(JsonValue::Null),
+                report
+                    .get("disclaimer_required")
+                    .cloned()
+                    .unwrap_or(JsonValue::Null),
             ),
         ]);
         return Ok(vec![f]);
@@ -2570,18 +3012,45 @@ fn quota_findings(report: &JsonValue, basis: &Basis) -> Result<Vec<Finding>, Org
         Some(anchor),
     )
     .evidence_entries(vec![
-        ("method".to_string(), report.get("method").cloned().unwrap_or(JsonValue::Null)),
-        ("status".to_string(), report.get("status").cloned().unwrap_or(JsonValue::Null)),
-        ("allocated".to_string(), report.get("allocated").cloned().unwrap_or(JsonValue::Null)),
-        ("actual".to_string(), report.get("actual").cloned().unwrap_or(JsonValue::Null)),
-        ("gap".to_string(), report.get("gap").cloned().unwrap_or(JsonValue::Null)),
-        ("gap_ratio".to_string(), report.get("gap_ratio").cloned().unwrap_or(JsonValue::Null)),
-        ("parameters".to_string(), report.get("parameters").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "method".to_string(),
+            report.get("method").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "status".to_string(),
+            report.get("status").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "allocated".to_string(),
+            report.get("allocated").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "actual".to_string(),
+            report.get("actual").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "gap".to_string(),
+            report.get("gap").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "gap_ratio".to_string(),
+            report.get("gap_ratio").cloned().unwrap_or(JsonValue::Null),
+        ),
+        (
+            "parameters".to_string(),
+            report.get("parameters").cloned().unwrap_or(JsonValue::Null),
+        ),
         (
             "disclaimer_required".to_string(),
-            report.get("disclaimer_required").cloned().unwrap_or(JsonValue::Null),
+            report
+                .get("disclaimer_required")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
         ),
-        ("disclaimer".to_string(), report.get("disclaimer").cloned().unwrap_or(JsonValue::Null)),
+        (
+            "disclaimer".to_string(),
+            report.get("disclaimer").cloned().unwrap_or(JsonValue::Null),
+        ),
     ]);
     Ok(vec![f])
 }
@@ -2657,11 +3126,26 @@ fn find_all(
                 Some(anchor),
             )
             .evidence_entries(vec![
-                ("base".to_string(), diff.get("base").cloned().unwrap_or(JsonValue::Null)),
-                ("target".to_string(), diff.get("target").cloned().unwrap_or(JsonValue::Null)),
-                ("added".to_string(), diff.get("added").cloned().unwrap_or(JsonValue::Null)),
-                ("removed".to_string(), diff.get("removed").cloned().unwrap_or(JsonValue::Null)),
-                ("adjusted".to_string(), diff.get("adjusted").cloned().unwrap_or(JsonValue::Null)),
+                (
+                    "base".to_string(),
+                    diff.get("base").cloned().unwrap_or(JsonValue::Null),
+                ),
+                (
+                    "target".to_string(),
+                    diff.get("target").cloned().unwrap_or(JsonValue::Null),
+                ),
+                (
+                    "added".to_string(),
+                    diff.get("added").cloned().unwrap_or(JsonValue::Null),
+                ),
+                (
+                    "removed".to_string(),
+                    diff.get("removed").cloned().unwrap_or(JsonValue::Null),
+                ),
+                (
+                    "adjusted".to_string(),
+                    diff.get("adjusted").cloned().unwrap_or(JsonValue::Null),
+                ),
             ]);
             findings.push(f);
         }
@@ -2676,7 +3160,26 @@ fn find_all(
     }
 
     if scopes.iter().any(|s| s == "check") && !gate_blocked.contains("check") {
-        if result.is_none() {
+        if let Some(res) = result.as_ref() {
+            let pack = index.effective_ruleset(coord, "check")?;
+            let baseline = payload.get("baseline");
+            let baseline_calc = match baseline {
+                Some(b) if b.as_object().is_some() => {
+                    let bpack = index.effective_ruleset(coord, "calc")?;
+                    Some(compute(b, coord, bpack, units)?)
+                }
+                _ => None,
+            };
+            let report = run_checks(
+                payload,
+                res,
+                coord,
+                pack,
+                Some(units),
+                baseline_calc.as_ref(),
+            )?;
+            findings.extend(quality_findings(&report, basis)?);
+        } else {
             let anchor = basis.anchor(C_GATE)?;
             let f = Finding::new(
                 format!("{}:{}", RULE_QUALITY_SKIP, "calc_dependency"),
@@ -2689,25 +3192,6 @@ fn find_all(
                 ("reason".to_string(), JsonValue::str("calc_gate_blocked")),
             ]);
             findings.push(f);
-        } else {
-            let pack = index.effective_ruleset(coord, "check")?;
-            let baseline = payload.get("baseline");
-            let baseline_calc = match baseline {
-                Some(b) if b.as_object().is_some() => {
-                    let bpack = index.effective_ruleset(coord, "calc")?;
-                    Some(compute(b, coord, bpack, units)?)
-                }
-                _ => None,
-            };
-            let report = run_checks(
-                payload,
-                result.as_ref().unwrap(),
-                coord,
-                pack,
-                Some(units),
-                baseline_calc.as_ref(),
-            )?;
-            findings.extend(quality_findings(&report, basis)?);
         }
     }
 
@@ -2780,11 +3264,17 @@ fn find_all(
         ),
         (
             "total".to_string(),
-            result_ref.and_then(|r| r.get("total")).cloned().unwrap_or(JsonValue::Null),
+            result_ref
+                .and_then(|r| r.get("total"))
+                .cloned()
+                .unwrap_or(JsonValue::Null),
         ),
         (
             "line_count".to_string(),
-            result_ref.and_then(|r| r.get("line_count")).cloned().unwrap_or(JsonValue::Null),
+            result_ref
+                .and_then(|r| r.get("line_count"))
+                .cloned()
+                .unwrap_or(JsonValue::Null),
         ),
     ]);
     findings.push(f);

@@ -19,8 +19,15 @@ pub struct PyDec {
 fn strip_leading(v: &mut Vec<u8>) {
     let first = v.iter().position(|&d| d != 0);
     match first {
-        Some(i) => { if i > 0 { v.drain(..i); } }
-        None => { v.clear(); v.push(0); }
+        Some(i) => {
+            if i > 0 {
+                v.drain(..i);
+            }
+        }
+        None => {
+            v.clear();
+            v.push(0);
+        }
     }
 }
 
@@ -61,9 +68,18 @@ fn sub_mag(a: &[u8], b: &[u8]) -> Vec<u8> {
     let mut borrow = 0i8;
     for i in 0..n {
         let da = a[n - 1 - i] as i8;
-        let db = if i < b.len() { b[b.len() - 1 - i] as i8 } else { 0 };
+        let db = if i < b.len() {
+            b[b.len() - 1 - i] as i8
+        } else {
+            0
+        };
         let mut d = da - db - borrow;
-        if d < 0 { d += 10; borrow = 1; } else { borrow = 0; }
+        if d < 0 {
+            d += 10;
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
         out[n - 1 - i] = d as u8;
     }
     let mut v = out;
@@ -77,7 +93,9 @@ fn mul_mag(a: &[u8], b: &[u8]) -> Vec<u8> {
     let mut acc = vec![0u32; n + m];
     for i in 0..n {
         let da = a[n - 1 - i] as u32;
-        if da == 0 { continue; }
+        if da == 0 {
+            continue;
+        }
         for j in 0..m {
             let db = b[m - 1 - j] as u32;
             acc[n + m - 1 - i - j] += da * db;
@@ -107,7 +125,12 @@ fn inc_mag(v: &mut Vec<u8>) {
             return;
         }
         i -= 1;
-        if v[i] == 9 { v[i] = 0; } else { v[i] += 1; return; }
+        if v[i] == 9 {
+            v[i] = 0;
+        } else {
+            v[i] += 1;
+            return;
+        }
     }
 }
 
@@ -119,7 +142,13 @@ fn pad_zeros(v: &[u8], k: usize) -> Vec<u8> {
 }
 
 impl PyDec {
-    pub fn zero() -> PyDec { PyDec { neg: false, digits: vec![0], exp: 0 } }
+    pub fn zero() -> PyDec {
+        PyDec {
+            neg: false,
+            digits: vec![0],
+            exp: 0,
+        }
+    }
 
     pub fn is_zero(&self) -> bool {
         self.digits.len() == 1 && self.digits[0] == 0
@@ -127,7 +156,9 @@ impl PyDec {
 
     pub fn parse(s: &str) -> Option<PyDec> {
         let s = s.trim();
-        if s.is_empty() { return None; }
+        if s.is_empty() {
+            return None;
+        }
         let bytes = s.as_bytes();
         let mut i = 0;
         let mut neg = false;
@@ -144,7 +175,9 @@ impl PyDec {
             if c.is_ascii_digit() {
                 digits.push(c - b'0');
                 any = true;
-                if seen_dot { frac += 1; }
+                if seen_dot {
+                    frac += 1;
+                }
                 i += 1;
             } else if c == b'.' && !seen_dot {
                 seen_dot = true;
@@ -153,7 +186,9 @@ impl PyDec {
                 break;
             }
         }
-        if !any { return None; }
+        if !any {
+            return None;
+        }
         let mut exp = -frac;
         if i < bytes.len() && (bytes[i] == b'e' || bytes[i] == b'E') {
             i += 1;
@@ -164,58 +199,104 @@ impl PyDec {
         }
         strip_leading(&mut digits);
         let zero = digits.len() == 1 && digits[0] == 0;
-        if zero { neg = false; }
+        if zero {
+            neg = false;
+        }
         Some(PyDec { neg, digits, exp })
     }
 
     pub fn from_i64(v: i64) -> PyDec {
         let neg = v < 0;
-        let d = v.unsigned_abs().to_string().into_bytes().into_iter().map(|b| b - b'0').collect();
-        PyDec { neg, digits: d, exp: 0 }
+        let d = v
+            .unsigned_abs()
+            .to_string()
+            .into_bytes()
+            .into_iter()
+            .map(|b| b - b'0')
+            .collect();
+        PyDec {
+            neg,
+            digits: d,
+            exp: 0,
+        }
     }
 
     /// JSON float literal -> Decimal (legacy packs load with `parse_float=Decimal`).
     pub fn from_json_float(f: f64) -> Option<PyDec> {
-        if !f.is_finite() { return None; }
+        if !f.is_finite() {
+            return None;
+        }
         let s = format!("{:?}", f);
         PyDec::parse(&s)
     }
 
     pub fn neg(&self) -> PyDec {
         let mut c = self.clone();
-        if !c.is_zero() || c.neg { c.neg = !c.neg; } else { c.neg = true; }
+        if !c.is_zero() || c.neg {
+            c.neg = !c.neg;
+        } else {
+            c.neg = true;
+        }
         c
     }
 
     pub fn cmp_val(&self, o: &PyDec) -> Ordering {
         let az = self.is_zero();
         let bz = o.is_zero();
-        if az && bz { return Ordering::Equal; }
-        if az { return if o.neg { Ordering::Greater } else { Ordering::Less }; }
-        if bz { return if self.neg { Ordering::Less } else { Ordering::Greater }; }
+        if az && bz {
+            return Ordering::Equal;
+        }
+        if az {
+            return if o.neg {
+                Ordering::Greater
+            } else {
+                Ordering::Less
+            };
+        }
+        if bz {
+            return if self.neg {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            };
+        }
         if self.neg != o.neg {
-            return if self.neg { Ordering::Less } else { Ordering::Greater };
+            return if self.neg {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            };
         }
         let ord = self.cmp_mag(o);
-        if self.neg { ord.reverse() } else { ord }
+        if self.neg {
+            ord.reverse()
+        } else {
+            ord
+        }
     }
 
     fn cmp_mag(&self, o: &PyDec) -> Ordering {
         let adj_a = self.exp + self.digits.len() as i32 - 1;
         let adj_b = o.exp + o.digits.len() as i32 - 1;
-        if adj_a != adj_b { return adj_a.cmp(&adj_b); }
+        if adj_a != adj_b {
+            return adj_a.cmp(&adj_b);
+        }
         let n = self.digits.len().max(o.digits.len());
         for i in 0..n {
             let da = *self.digits.get(i).unwrap_or(&0);
             let db = *o.digits.get(i).unwrap_or(&0);
-            if da != db { return da.cmp(&db); }
+            if da != db {
+                return da.cmp(&db);
+            }
         }
         Ordering::Equal
     }
 
     fn round_kept(kept: &mut Vec<u8>, inc: bool) -> bool {
         // returns true when carry grew the coefficient by one digit
-        if !inc { return false; }
+        if !inc {
+            return false;
+        }
         let before = kept.len();
         inc_mag(kept);
         kept.len() > before
@@ -231,7 +312,15 @@ impl PyDec {
         let d0 = dropped[0];
         let rest_nonzero = dropped[1..].iter().any(|&d| d != 0);
         let last = digits[PRECISION - 1];
-        let inc = if d0 > 5 { true } else if d0 < 5 { false } else if rest_nonzero { true } else { last % 2 == 1 };
+        let inc = if d0 > 5 {
+            true
+        } else if d0 < 5 {
+            false
+        } else if rest_nonzero {
+            true
+        } else {
+            last % 2 == 1
+        };
         digits.truncate(PRECISION);
         let mut exp = exp + k as i32;
         let grew = Self::round_kept(&mut digits, inc);
@@ -241,7 +330,11 @@ impl PyDec {
         }
         strip_leading(&mut digits);
         if digits.len() == 1 && digits[0] == 0 {
-            return PyDec { neg: false, digits, exp };
+            return PyDec {
+                neg: false,
+                digits,
+                exp,
+            };
         }
         PyDec { neg, digits, exp }
     }
@@ -259,7 +352,11 @@ impl PyDec {
                 Ordering::Less => (o.neg, sub_mag(&b, &a)),
             }
         };
-        let neg = if mag.len() == 1 && mag[0] == 0 { false } else { neg };
+        let neg = if mag.len() == 1 && mag[0] == 0 {
+            false
+        } else {
+            neg
+        };
         Self::round_prec(neg, mag, e)
     }
 
@@ -271,15 +368,25 @@ impl PyDec {
         let mag = mul_mag(&self.digits, &o.digits);
         let neg = self.neg ^ o.neg;
         let exp = self.exp + o.exp;
-        let neg = if mag.len() == 1 && mag[0] == 0 { false } else { neg };
+        let neg = if mag.len() == 1 && mag[0] == 0 {
+            false
+        } else {
+            neg
+        };
         Self::round_prec(neg, mag, exp)
     }
 
     pub fn div(&self, o: &PyDec) -> Option<PyDec> {
-        if o.is_zero() { return None; }
+        if o.is_zero() {
+            return None;
+        }
         let neg = self.neg ^ o.neg;
         if self.is_zero() {
-            return Some(PyDec { neg: false, digits: vec![0], exp: self.exp - o.exp });
+            return Some(PyDec {
+                neg: false,
+                digits: vec![0],
+                exp: self.exp - o.exp,
+            });
         }
         let a = self.digits.clone();
         let b = o.digits.clone();
@@ -300,7 +407,9 @@ impl PyDec {
                 started = true;
                 sig += 1;
                 q.push(qd);
-                if sig > PRECISION { break; }
+                if sig > PRECISION {
+                    break;
+                }
             }
         }
         let mut frac = 0i32;
@@ -317,14 +426,20 @@ impl PyDec {
                 started = true;
                 sig += 1;
             }
-            if sig > PRECISION { break; }
+            if sig > PRECISION {
+                break;
+            }
         }
         let exp0 = self.exp - o.exp - frac;
         let exact = rem.len() == 1 && rem[0] == 0;
         if exact {
             strip_leading(&mut q);
             let zero = q.len() == 1 && q[0] == 0;
-            return Some(PyDec { neg: if zero { false } else { neg }, digits: q, exp: exp0 });
+            return Some(PyDec {
+                neg: if zero { false } else { neg },
+                digits: q,
+                exp: exp0,
+            });
         }
         // q holds PRECISION+1 significant digits (plus possible leading zeros already skipped since started)
         // Guard digit is the last one.
@@ -334,7 +449,15 @@ impl PyDec {
         let guard = digits.pop().unwrap_or(0);
         let sticky = true; // rem != 0
         let last = *digits.last().unwrap_or(&0);
-        let inc = if guard > 5 { true } else if guard < 5 { false } else if sticky { true } else { last % 2 == 1 };
+        let inc = if guard > 5 {
+            true
+        } else if guard < 5 {
+            false
+        } else if sticky {
+            true
+        } else {
+            last % 2 == 1
+        };
         let mut exp = exp0 + 1;
         let grew = Self::round_kept(&mut digits, inc);
         if grew {
@@ -343,7 +466,11 @@ impl PyDec {
         }
         strip_leading(&mut digits);
         let zero = digits.len() == 1 && digits[0] == 0;
-        Some(PyDec { neg: if zero { false } else { neg }, digits, exp })
+        Some(PyDec {
+            neg: if zero { false } else { neg },
+            digits,
+            exp,
+        })
     }
 
     /// Quantize to `exp` (e.g. exp = -3 for 3 decimal places).
@@ -351,7 +478,11 @@ impl PyDec {
     pub fn quantize_exp(&self, target: i32, half_up: bool) -> Option<PyDec> {
         if self.exp >= target {
             let digits = pad_zeros(&self.digits, (self.exp - target) as usize);
-            return Some(PyDec { neg: self.neg, digits, exp: target });
+            return Some(PyDec {
+                neg: self.neg,
+                digits,
+                exp: target,
+            });
         }
         let k = (target - self.exp) as usize;
         let len = self.digits.len();
@@ -363,14 +494,24 @@ impl PyDec {
             let last = kept[kept.len() - 1];
             let inc = if half_up {
                 d0 >= 5
-            } else if d0 > 5 { true } else if d0 < 5 { false } else if rest { true } else { last % 2 == 1 };
+            } else if d0 > 5 {
+                true
+            } else if d0 < 5 {
+                false
+            } else if rest {
+                true
+            } else {
+                last % 2 == 1
+            };
             (kept, inc)
         } else if k == len {
             let d0 = self.digits[0];
             let rest = self.digits[1..].iter().any(|&d| d != 0);
             let inc = if half_up {
                 d0 >= 5
-            } else if d0 > 5 { true } else if d0 < 5 { false } else if rest { true } else { false };
+            } else {
+                d0 > 5 || (d0 == 5 && rest)
+            };
             (vec![0u8], inc)
         } else {
             (vec![0u8], false)
@@ -379,7 +520,11 @@ impl PyDec {
             inc_mag(&mut kept);
         }
         strip_leading(&mut kept);
-        Some(PyDec { neg: self.neg, digits: kept, exp: target })
+        Some(PyDec {
+            neg: self.neg,
+            digits: kept,
+            exp: target,
+        })
     }
 
     /// `int(d)` — truncate toward zero.
@@ -400,7 +545,11 @@ impl PyDec {
             Some((int_part, frac_part)) => {
                 let base: i64 = int_part.parse().unwrap_or(0);
                 let frac_nonzero = frac_part.chars().any(|c| c != '0');
-                if self.neg && frac_nonzero { base - 1 } else { base }
+                if self.neg && frac_nonzero {
+                    base - 1
+                } else {
+                    base
+                }
             }
         }
     }
@@ -426,13 +575,21 @@ impl PyDec {
     /// `str(d)` — CPython `Decimal.__str__` (to-scientific-string).
     pub fn to_py_str(&self) -> String {
         let s = self.format_str(false);
-        if self.neg { format!("-{}", s) } else { s }
+        if self.neg {
+            format!("-{}", s)
+        } else {
+            s
+        }
     }
 
     /// `format(d, "f")`.
     pub fn to_fixed(&self) -> String {
         let s = self.format_str(true);
-        if self.neg { format!("-{}", s) } else { s }
+        if self.neg {
+            format!("-{}", s)
+        } else {
+            s
+        }
     }
 
     fn format_str(&self, fixed: bool) -> String {
@@ -463,11 +620,17 @@ impl PyDec {
     }
 }
 
-impl PartialEq for PyDec { fn eq(&self, other: &Self) -> bool { self.cmp_val(other) == Ordering::Equal } }
+impl PartialEq for PyDec {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp_val(other) == Ordering::Equal
+    }
+}
 impl Eq for PyDec {}
 
 fn mul_small(v: &[u8], k: u8) -> Vec<u8> {
-    if v.len() == 1 && v[0] == 0 { return vec![0]; }
+    if v.len() == 1 && v[0] == 0 {
+        return vec![0];
+    }
     let n = v.len();
     let mut out = vec![0u8; n + 1];
     let mut carry = 0u8;
@@ -514,14 +677,20 @@ mod tests {
         assert_eq!(d("0.000001").to_py_str(), "0.000001");
         assert_eq!(d("1e-7").to_py_str(), "1E-7");
         assert_eq!(d("1000").to_fixed(), "1000");
-        assert_eq!(d("12345678901234567890").to_py_str(), "12345678901234567890");
+        assert_eq!(
+            d("12345678901234567890").to_py_str(),
+            "12345678901234567890"
+        );
     }
 
     #[test]
     fn division_matches_cpython_precision() {
         assert_eq!(d("1.0").div(&d("2")).unwrap().to_py_str(), "0.5");
         assert_eq!(d("1.00").div(&d("2")).unwrap().to_py_str(), "0.50");
-        assert_eq!(d("2").div(&d("3")).unwrap().to_py_str(), "0.6666666666666666666666666667");
+        assert_eq!(
+            d("2").div(&d("3")).unwrap().to_py_str(),
+            "0.6666666666666666666666666667"
+        );
         assert_eq!(d("100").div(&d("10")).unwrap().to_py_str(), "10");
         assert_eq!(d("10").div(&d("0.5")).unwrap().to_py_str(), "2E+1");
         assert_eq!(d("10").div(&d("0.5")).unwrap().to_fixed(), "20");
@@ -542,12 +711,24 @@ mod tests {
         assert_eq!(d("2.5").quantize_exp(0, true).unwrap().to_fixed(), "3");
         assert_eq!(d("3.5").quantize_exp(0, true).unwrap().to_fixed(), "4");
         assert_eq!(d("-2.5").quantize_exp(0, true).unwrap().to_fixed(), "-3");
-        assert_eq!(d("1.005").quantize_exp(-2, true).unwrap().to_fixed(), "1.01");
-        assert_eq!(d("1.004").quantize_exp(-2, true).unwrap().to_fixed(), "1.00");
+        assert_eq!(
+            d("1.005").quantize_exp(-2, true).unwrap().to_fixed(),
+            "1.01"
+        );
+        assert_eq!(
+            d("1.004").quantize_exp(-2, true).unwrap().to_fixed(),
+            "1.00"
+        );
         assert_eq!(d("2.5").quantize_exp(0, false).unwrap().to_fixed(), "2");
         assert_eq!(d("3.5").quantize_exp(0, false).unwrap().to_fixed(), "4");
-        assert_eq!(d("1.005").quantize_exp(-2, false).unwrap().to_fixed(), "1.00");
-        assert_eq!(d("9.999").quantize_exp(-2, true).unwrap().to_fixed(), "10.00");
+        assert_eq!(
+            d("1.005").quantize_exp(-2, false).unwrap().to_fixed(),
+            "1.00"
+        );
+        assert_eq!(
+            d("9.999").quantize_exp(-2, true).unwrap().to_fixed(),
+            "10.00"
+        );
     }
 
     #[test]

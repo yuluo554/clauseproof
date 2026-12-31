@@ -51,7 +51,10 @@ impl Clause {
     /// Anchor fields used inside a record's `basis_ref`.
     pub fn anchor_fields(&self) -> Vec<(String, JsonValue)> {
         vec![
-            ("clause_id".to_string(), JsonValue::str(self.clause_id.clone())),
+            (
+                "clause_id".to_string(),
+                JsonValue::str(self.clause_id.clone()),
+            ),
             ("path".to_string(), JsonValue::str(self.path.clone())),
             ("version".to_string(), JsonValue::str(self.version.clone())),
             ("quote".to_string(), JsonValue::str(self.text.clone())),
@@ -65,7 +68,10 @@ impl Clause {
             ("version", &self.version),
         ] {
             if value.trim().is_empty() {
-                return Err(OrganError::contract_error(format!("条款字段为空：{}", name)));
+                return Err(OrganError::contract_error(format!(
+                    "条款字段为空：{}",
+                    name
+                )));
             }
         }
         Ok(())
@@ -87,7 +93,10 @@ impl Basis {
         if version.trim().is_empty() {
             return Err(OrganError::contract_error("条文库版本为空"));
         }
-        Ok(Basis { version: version.to_string(), clauses: BTreeMap::new() })
+        Ok(Basis {
+            version: version.to_string(),
+            clauses: BTreeMap::new(),
+        })
     }
 
     /// `Basis.from_dict` with the exact legacy validation messages.
@@ -159,7 +168,10 @@ impl Basis {
                 )));
             }
             if clauses.contains_key(&clause.clause_id) {
-                return Err(OrganError::contract_error(format!("条款重复：{}", clause.clause_id)));
+                return Err(OrganError::contract_error(format!(
+                    "条款重复：{}",
+                    clause.clause_id
+                )));
             }
             clauses.insert(clause.clause_id.clone(), clause);
         }
@@ -199,7 +211,10 @@ impl Basis {
     /// `Basis.require`: missing clause is `BasisMissing` (exit code 2 in the CLI).
     pub fn require(&self, clause_id: &str) -> Result<&Clause, OrganError> {
         self.clause(clause_id).ok_or_else(|| {
-            OrganError::input("BasisMissing", format!("条文库 {} 无此条款：{}", self.version, clause_id))
+            OrganError::input(
+                "BasisMissing",
+                format!("条文库 {} 无此条款：{}", self.version, clause_id),
+            )
         })
     }
 
@@ -215,7 +230,10 @@ impl Basis {
     pub fn as_dict(&self) -> JsonValue {
         JsonValue::obj(vec![
             ("version", JsonValue::str(self.version.clone())),
-            ("clauses", JsonValue::Array(self.clauses.values().map(|c| c.as_dict()).collect())),
+            (
+                "clauses",
+                JsonValue::Array(self.clauses.values().map(|c| c.as_dict()).collect()),
+            ),
         ])
     }
 }

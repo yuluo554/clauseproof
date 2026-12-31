@@ -26,7 +26,11 @@ const BACKGROUND_PREFIX: &str = "CIVIL-";
 const LEVEL_RANK: &[(&str, usize)] = &[("high", 0), ("medium", 1), ("notice", 2)];
 
 fn rank(level: &str) -> usize {
-    LEVEL_RANK.iter().find(|(k, _)| *k == level).map(|(_, r)| *r).unwrap_or(3)
+    LEVEL_RANK
+        .iter()
+        .find(|(k, _)| *k == level)
+        .map(|(_, r)| *r)
+        .unwrap_or(3)
 }
 
 fn level_label(level: &str) -> &'static str {
@@ -73,13 +77,22 @@ struct Library {
 }
 
 fn compile_features(raw: Option<&JsonValue>) -> Vec<FeatureRule> {
-    let Some(items) = raw.and_then(|v| v.as_array()) else { return Vec::new() };
+    let Some(items) = raw.and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for item in items {
-        let fid = item.get("feature_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let fid = item
+            .get("feature_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         let value = item.get("value").and_then(|v| v.as_str()).unwrap_or("");
         if let Ok(regex) = Regex::new(value) {
-            out.push(FeatureRule { feature_id: fid, regex });
+            out.push(FeatureRule {
+                feature_id: fid,
+                regex,
+            });
         }
     }
     out
@@ -90,54 +103,128 @@ fn load_library() -> &'static Library {
     LIB.get_or_init(|| {
         let manifest = data::json_static("policy-review", "manifest.json");
         let mut anchors: BTreeMap<String, JsonValue> = BTreeMap::new();
-        for sid in manifest.get("statutes").and_then(|v| v.as_array()).into_iter().flatten() {
+        for sid in manifest
+            .get("statutes")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
             let name = format!("statute-{}.json", sid.as_str().unwrap_or(""));
             let statute = data::json_static("policy-review", &name);
-            let source_url = statute.get("source_url").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let verified_on = statute.get("verified_on").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let sid_str = statute.get("statute_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            for article in statute.get("articles").and_then(|v| v.as_array()).into_iter().flatten() {
-                let anchor_id = article.get("anchor_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let text = article.get("anchor_text").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let source_url = statute
+                .get("source_url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let verified_on = statute
+                .get("verified_on")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let sid_str = statute
+                .get("statute_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            for article in statute
+                .get("articles")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+            {
+                let anchor_id = article
+                    .get("anchor_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let text = article
+                    .get("anchor_text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 let status = article.get("status").and_then(|v| v.as_str()).unwrap_or("");
-                let eligible = status == "verified" && !text.trim().is_empty() && !source_url.is_empty() && !verified_on.is_empty();
-                anchors.insert(anchor_id.clone(), JsonValue::obj(vec![
-                    ("anchor_id", JsonValue::str(anchor_id)),
-                    ("statute_id", JsonValue::str(sid_str.clone())),
-                    ("article", article.get("article").cloned().unwrap_or(JsonValue::Null)),
-                    ("anchor_text", JsonValue::str(text)),
-                    ("source_url", JsonValue::str(source_url.clone())),
-                    ("verified_on", JsonValue::str(verified_on.clone())),
-                    ("status", JsonValue::str(status)),
-                    ("eligible", JsonValue::Bool(eligible)),
-                ]));
+                let eligible = status == "verified"
+                    && !text.trim().is_empty()
+                    && !source_url.is_empty()
+                    && !verified_on.is_empty();
+                anchors.insert(
+                    anchor_id.clone(),
+                    JsonValue::obj(vec![
+                        ("anchor_id", JsonValue::str(anchor_id)),
+                        ("statute_id", JsonValue::str(sid_str.clone())),
+                        (
+                            "article",
+                            article.get("article").cloned().unwrap_or(JsonValue::Null),
+                        ),
+                        ("anchor_text", JsonValue::str(text)),
+                        ("source_url", JsonValue::str(source_url.clone())),
+                        ("verified_on", JsonValue::str(verified_on.clone())),
+                        ("status", JsonValue::str(status)),
+                        ("eligible", JsonValue::Bool(eligible)),
+                    ]),
+                );
             }
         }
         let mut patterns = Vec::new();
         let mut pattern_map = BTreeMap::new();
-        for pid in manifest.get("patterns").and_then(|v| v.as_array()).into_iter().flatten() {
+        for pid in manifest
+            .get("patterns")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
             let pid = pid.as_str().unwrap_or("");
             let name = format!("pattern-{}.json", pid.to_lowercase());
             let p = data::json_static("policy-review", &name);
-            let escalation = p.get("escalation").and_then(|v| v.as_array()).map(|arr| {
-                arr.iter().filter_map(|item| {
-                    let level = item.get("level")?.as_str()?.to_string();
-                    let mut refs = Vec::new();
-                    if let Some(s) = item.get("pattern_id").and_then(|v| v.as_str()) { refs.push(s.to_string()); }
-                    if let Some(arr) = item.get("pattern_ids").and_then(|v| v.as_array()) {
-                        for x in arr { if let Some(s) = x.as_str() { refs.push(s.to_string()); } }
-                    }
-                    Some(Escalation { level, refs })
-                }).collect()
-            }).unwrap_or_default();
+            let escalation = p
+                .get("escalation")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|item| {
+                            let level = item.get("level")?.as_str()?.to_string();
+                            let mut refs = Vec::new();
+                            if let Some(s) = item.get("pattern_id").and_then(|v| v.as_str()) {
+                                refs.push(s.to_string());
+                            }
+                            if let Some(arr) = item.get("pattern_ids").and_then(|v| v.as_array()) {
+                                for x in arr {
+                                    if let Some(s) = x.as_str() {
+                                        refs.push(s.to_string());
+                                    }
+                                }
+                            }
+                            Some(Escalation { level, refs })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             let str_list = |key: &str| -> Vec<String> {
-                p.get(key).and_then(|v| v.as_array()).map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
+                p.get(key)
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default()
             };
             let rule = PatternRule {
                 pattern_id: pid.to_string(),
-                name_zh: p.get("name_zh").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                severity_base: p.get("severity_base").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                needs_semantic: p.get("needs_semantic").and_then(|v| v.as_bool()).unwrap_or(false),
+                name_zh: p
+                    .get("name_zh")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                severity_base: p
+                    .get("severity_base")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                needs_semantic: p
+                    .get("needs_semantic")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false),
                 trigger_features: compile_features(p.get("trigger_features")),
                 negation: compile_features(p.get("negation")),
                 neutralizers: compile_features(p.get("neutralizers")),
@@ -148,18 +235,53 @@ fn load_library() -> &'static Library {
             pattern_map.insert(pid.to_string(), patterns.len());
             patterns.push(rule);
         }
-        let hard = anchors.values().filter(|a| a.get("eligible").and_then(|v| v.as_bool()).unwrap_or(false)).count();
-        let statutes: BTreeSet<String> = anchors.values().filter_map(|a| a.get("statute_id").and_then(|v| v.as_str()).map(|s| s.to_string())).collect();
+        let hard = anchors
+            .values()
+            .filter(|a| a.get("eligible").and_then(|v| v.as_bool()).unwrap_or(false))
+            .count();
+        let statutes: BTreeSet<String> = anchors
+            .values()
+            .filter_map(|a| {
+                a.get("statute_id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            })
+            .collect();
         let coordinate = JsonValue::obj(vec![
-            ("ruleset_version", JsonValue::str(manifest.get("ruleset_version").and_then(|v| v.as_str()).unwrap_or(""))),
-            ("generated_on", JsonValue::str(manifest.get("generated_on").and_then(|v| v.as_str()).unwrap_or(""))),
+            (
+                "ruleset_version",
+                JsonValue::str(
+                    manifest
+                        .get("ruleset_version")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(""),
+                ),
+            ),
+            (
+                "generated_on",
+                JsonValue::str(
+                    manifest
+                        .get("generated_on")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(""),
+                ),
+            ),
             ("patterns", JsonValue::Int(patterns.len() as i64)),
             ("statutes", JsonValue::Int(statutes.len() as i64)),
             ("anchors", JsonValue::Int(anchors.len() as i64)),
             ("hard_anchors", JsonValue::Int(hard as i64)),
-            ("pending_anchors", JsonValue::Int((anchors.len() - hard) as i64)),
+            (
+                "pending_anchors",
+                JsonValue::Int((anchors.len() - hard) as i64),
+            ),
         ]);
-        Library { manifest, patterns, pattern_map, anchors, coordinate }
+        Library {
+            manifest,
+            patterns,
+            pattern_map,
+            anchors,
+            coordinate,
+        }
     })
 }
 
@@ -181,7 +303,10 @@ fn template_for(pid: &str) -> (&'static str, &'static str) {
 
 // ------------------------------------------------------------------ shadow
 fn is_fullwidth_preserved(c: char) -> bool {
-    matches!(c, '\u{ff0c}' | '\u{ff1b}' | '\u{ff1a}' | '\u{ff01}' | '\u{ff1f}')
+    matches!(
+        c,
+        '\u{ff0c}' | '\u{ff1b}' | '\u{ff1a}' | '\u{ff01}' | '\u{ff1f}'
+    )
 }
 
 fn fold_char(c: char) -> char {
@@ -191,7 +316,7 @@ fn fold_char(c: char) -> char {
     } else {
         c
     };
-    if ('A'..='Z').contains(&ch) {
+    if ch.is_ascii_uppercase() {
         char::from_u32(ch as u32 + 32).unwrap_or(ch)
     } else {
         ch
@@ -212,7 +337,9 @@ fn build_shadow(raw: &str) -> Shadow {
     while i < chars.len() {
         if chars[i].is_whitespace() || matches!(chars[i] as u32, 0x1c..=0x1f) {
             let start = i;
-            while i < chars.len() && (chars[i].is_whitespace() || matches!(chars[i] as u32, 0x1c..=0x1f)) {
+            while i < chars.len()
+                && (chars[i].is_whitespace() || matches!(chars[i] as u32, 0x1c..=0x1f))
+            {
                 i += 1;
             }
             text.push(' ');
@@ -239,7 +366,17 @@ fn py_splitlines_keepends(text: &str) -> Vec<&str> {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     while i < chars.len() {
         let (b, c) = chars[i];
-        let brk = matches!(c, '\n' | '\r' | '\u{000b}' | '\u{000c}' | '\u{001c}' | '\u{001d}' | '\u{001e}' | '\u{2028}' | '\u{2029}');
+        let brk = matches!(
+            c,
+            '\n' | '\r'
+                | '\u{000b}'
+                | '\u{000c}'
+                | '\u{001c}'
+                | '\u{001d}'
+                | '\u{001e}'
+                | '\u{2028}'
+                | '\u{2029}'
+        );
         if brk {
             let mut end = b + c.len_utf8();
             if c == '\r' && bytes.get(end) == Some(&b'\n') {
@@ -264,7 +401,8 @@ fn py_strip(s: &str) -> &str {
 }
 
 fn py_lstrip_len(s: &str) -> usize {
-    let trimmed = s.trim_start_matches(|c: char| c.is_whitespace() || matches!(c as u32, 0x1c..=0x1f));
+    let trimmed =
+        s.trim_start_matches(|c: char| c.is_whitespace() || matches!(c as u32, 0x1c..=0x1f));
     s.chars().count() - trimmed.chars().count()
 }
 fn py_rstrip(s: &str) -> &str {
@@ -306,7 +444,10 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
         return Err(OrganError::value_error("输入文本为空，无法切分"));
     }
     let digest = Sha256::digest(text.as_bytes());
-    let doc_sha256 = digest.iter().map(|b| format!("{:02x}", b)).collect::<String>();
+    let doc_sha256 = digest
+        .iter()
+        .map(|b| format!("{:02x}", b))
+        .collect::<String>();
     let doc_fp = &doc_sha256[..12];
     let lines = py_splitlines_keepends(text);
     let heading_rules = [
@@ -326,8 +467,14 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
     let mut para_end: usize = 0;
     let mut offset: usize = 0;
 
-    let make_clause = |index: usize, start: usize, end: usize, heading_path: Vec<String>,
-                       kind: &str, raw_text: String, compound: bool| -> Clause {
+    let make_clause = |index: usize,
+                       start: usize,
+                       end: usize,
+                       heading_path: Vec<String>,
+                       kind: &str,
+                       raw_text: String,
+                       compound: bool|
+     -> Clause {
         Clause {
             clause_id: format!("c-{}-{:04}", doc_fp, index),
             char_start: start,
@@ -338,24 +485,47 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
             compound,
         }
     };
-    let flush = |clauses: &mut Vec<Clause>, para_start: &mut Option<usize>, para_end: usize,
-                 heading_stack: &[ (usize, String) ], text: &str, _doc_fp: &str, make_clause: &dyn Fn(usize, usize, usize, Vec<String>, &str, String, bool) -> Clause| {
+    type MakeClause<'a> =
+        dyn Fn(usize, usize, usize, Vec<String>, &str, String, bool) -> Clause + 'a;
+    let flush = |clauses: &mut Vec<Clause>,
+                 para_start: &mut Option<usize>,
+                 para_end: usize,
+                 heading_stack: &[(usize, String)],
+                 text: &str,
+                 _doc_fp: &str,
+                 make_clause: &MakeClause<'_>| {
         if let Some(ps) = *para_start {
             let chars: Vec<char> = text.chars().collect();
             let raw: String = chars[ps..para_end].iter().collect();
             let compound = raw.contains('；') || raw.contains(';');
             let path: Vec<String> = heading_stack.iter().map(|(_, t)| t.clone()).collect();
-            clauses.push(make_clause(clauses.len() + 1, ps, para_end, path, "paragraph", raw, compound));
+            clauses.push(make_clause(
+                clauses.len() + 1,
+                ps,
+                para_end,
+                path,
+                "paragraph",
+                raw,
+                compound,
+            ));
             *para_start = None;
         }
     };
 
     for (index, line) in lines.iter().enumerate() {
-        let content = line.trim_end_matches(|c| c == '\r' || c == '\n');
+        let content = line.trim_end_matches(['\r', '\n']);
         let line_start = offset;
         offset += line.chars().count();
         if py_strip(content).is_empty() {
-            flush(&mut clauses, &mut para_start, para_end, &heading_stack, text, doc_fp, &make_clause);
+            flush(
+                &mut clauses,
+                &mut para_start,
+                para_end,
+                &heading_stack,
+                text,
+                doc_fp,
+                &make_clause,
+            );
             continue;
         }
         let leading = py_lstrip_len(content);
@@ -365,7 +535,8 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
         if heading.is_none() {
             let stripped = py_strip(content);
             let next_line = lines.get(index + 1).copied().unwrap_or("");
-            if !stripped.is_empty() && stripped.chars().count() <= 30
+            if !stripped.is_empty()
+                && stripped.chars().count() <= 30
                 && !marks.iter().any(|m| stripped.contains(*m))
                 && appendix_re.find(stripped).is_none()
                 && !bullet_re.is_match(stripped)
@@ -376,14 +547,34 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
         }
         let chars: Vec<char> = text.chars().collect();
         if let Some((level, title)) = heading {
-            flush(&mut clauses, &mut para_start, para_end, &heading_stack, text, doc_fp, &make_clause);
-            while heading_stack.last().map(|(l, _)| *l >= level).unwrap_or(false) {
+            flush(
+                &mut clauses,
+                &mut para_start,
+                para_end,
+                &heading_stack,
+                text,
+                doc_fp,
+                &make_clause,
+            );
+            while heading_stack
+                .last()
+                .map(|(l, _)| *l >= level)
+                .unwrap_or(false)
+            {
                 heading_stack.pop();
             }
             heading_stack.push((level, title));
             let path: Vec<String> = heading_stack.iter().map(|(_, t)| t.clone()).collect();
             let raw: String = chars[start..end].iter().collect();
-            clauses.push(make_clause(clauses.len() + 1, start, end, path, "heading", raw, false));
+            clauses.push(make_clause(
+                clauses.len() + 1,
+                start,
+                end,
+                path,
+                "heading",
+                raw,
+                false,
+            ));
             continue;
         }
         let kind = if bullet_re.is_match(content) {
@@ -394,10 +585,26 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
             "paragraph"
         };
         if kind != "paragraph" {
-            flush(&mut clauses, &mut para_start, para_end, &heading_stack, text, doc_fp, &make_clause);
+            flush(
+                &mut clauses,
+                &mut para_start,
+                para_end,
+                &heading_stack,
+                text,
+                doc_fp,
+                &make_clause,
+            );
             let path: Vec<String> = heading_stack.iter().map(|(_, t)| t.clone()).collect();
             let raw: String = chars[start..end].iter().collect();
-            clauses.push(make_clause(clauses.len() + 1, start, end, path, kind, raw, false));
+            clauses.push(make_clause(
+                clauses.len() + 1,
+                start,
+                end,
+                path,
+                kind,
+                raw,
+                false,
+            ));
             continue;
         }
         if para_start.is_none() {
@@ -405,7 +612,15 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
         }
         para_end = end;
     }
-    flush(&mut clauses, &mut para_start, para_end, &heading_stack, text, doc_fp, &make_clause);
+    flush(
+        &mut clauses,
+        &mut para_start,
+        para_end,
+        &heading_stack,
+        text,
+        doc_fp,
+        &make_clause,
+    );
     if clauses.is_empty() {
         return Err(OrganError::value_error("未识别到任何条款，请检查输入文本"));
     }
@@ -441,7 +656,11 @@ struct Hit {
     background_anchor_ids: Vec<String>,
 }
 
-fn match_and_grade(text: &str, split: &SplitDoc, library: &Library) -> (Vec<Hit>, BTreeMap<String, i64>, Vec<String>, Vec<String>) {
+fn match_and_grade(
+    text: &str,
+    split: &SplitDoc,
+    library: &Library,
+) -> (Vec<Hit>, BTreeMap<String, i64>, Vec<String>, Vec<String>) {
     let text_chars: Vec<char> = text.chars().collect();
     let mut hits = Vec::new();
     let mut kinds: BTreeMap<String, i64> = BTreeMap::new();
@@ -482,20 +701,34 @@ fn match_and_grade(text: &str, split: &SplitDoc, library: &Library) -> (Vec<Hit>
             if feature_hits.is_empty() {
                 continue;
             }
-            if pattern.negation.iter().any(|f| f.regex.is_match(&shadow.text))
-                || pattern.neutralizers.iter().any(|f| f.regex.is_match(&shadow.text))
+            if pattern
+                .negation
+                .iter()
+                .any(|f| f.regex.is_match(&shadow.text))
+                || pattern
+                    .neutralizers
+                    .iter()
+                    .any(|f| f.regex.is_match(&shadow.text))
             {
                 continue;
             }
             feature_hits.sort_by(|a, b| {
-                (a.char_start, a.char_end, a.feature_id.as_str())
-                    .cmp(&(b.char_start, b.char_end, b.feature_id.as_str()))
+                (a.char_start, a.char_end, a.feature_id.as_str()).cmp(&(
+                    b.char_start,
+                    b.char_end,
+                    b.feature_id.as_str(),
+                ))
             });
             let mut anchor_ids = Vec::new();
             let mut pending = Vec::new();
             let mut background = Vec::new();
             for aid in &pattern.statute_anchors {
-                let eligible = library.anchors.get(aid).and_then(|a| a.get("eligible")).and_then(|v| v.as_bool()).unwrap_or(false);
+                let eligible = library
+                    .anchors
+                    .get(aid)
+                    .and_then(|a| a.get("eligible"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 if eligible {
                     anchor_ids.push(aid.clone());
                 } else {
@@ -507,14 +740,22 @@ fn match_and_grade(text: &str, split: &SplitDoc, library: &Library) -> (Vec<Hit>
                     background.push(aid.clone());
                 }
             }
-            let hard_anchor_ids: Vec<String> = anchor_ids.iter().filter(|id| !id.starts_with(BACKGROUND_PREFIX)).cloned().collect();
+            let hard_anchor_ids: Vec<String> = anchor_ids
+                .iter()
+                .filter(|id| !id.starts_with(BACKGROUND_PREFIX))
+                .cloned()
+                .collect();
             document_patterns.insert(pattern.pattern_id.clone());
             let level = pattern.severity_base.clone();
             let (explanation, suggestion) = template_for(&pattern.pattern_id);
             let excerpt: String = if clause.raw_text.chars().count() <= EXCERPT_MAX_CHARS {
                 clause.raw_text.clone()
             } else {
-                let prefix: String = clause.raw_text.chars().take(EXCERPT_MAX_CHARS - 1).collect();
+                let prefix: String = clause
+                    .raw_text
+                    .chars()
+                    .take(EXCERPT_MAX_CHARS - 1)
+                    .collect();
                 format!("{}…", prefix)
             };
             hits.push(Hit {
@@ -536,7 +777,9 @@ fn match_and_grade(text: &str, split: &SplitDoc, library: &Library) -> (Vec<Hit>
     for hit in &mut hits {
         let pattern = &library.patterns[hit.pattern_idx];
         for esc in &pattern.escalation {
-            if esc.refs.iter().all(|r| document_patterns.contains(r)) && rank(&esc.level) < rank(&hit.level) {
+            if esc.refs.iter().all(|r| document_patterns.contains(r))
+                && rank(&esc.level) < rank(&hit.level)
+            {
                 hit.level = esc.level.clone();
             }
         }
@@ -545,18 +788,32 @@ fn match_and_grade(text: &str, split: &SplitDoc, library: &Library) -> (Vec<Hit>
         }
     }
     hits.sort_by(|a, b| {
-        (rank(&a.level), a.char_start, a.clause_id.as_str(), a.pattern_id.as_str())
-            .cmp(&(rank(&b.level), b.char_start, b.clause_id.as_str(), b.pattern_id.as_str()))
+        (
+            rank(&a.level),
+            a.char_start,
+            a.clause_id.as_str(),
+            a.pattern_id.as_str(),
+        )
+            .cmp(&(
+                rank(&b.level),
+                b.char_start,
+                b.clause_id.as_str(),
+                b.pattern_id.as_str(),
+            ))
     });
 
     let mut pending_all: Vec<String> = Vec::new();
     let mut background_all: Vec<String> = Vec::new();
     for hit in &hits {
         for id in &hit.pending_anchor_ids {
-            if !pending_all.contains(id) { pending_all.push(id.clone()); }
+            if !pending_all.contains(id) {
+                pending_all.push(id.clone());
+            }
         }
         for id in &hit.background_anchor_ids {
-            if !background_all.contains(id) { background_all.push(id.clone()); }
+            if !background_all.contains(id) {
+                background_all.push(id.clone());
+            }
         }
     }
     (hits, kinds, pending_all, background_all)
@@ -573,9 +830,15 @@ fn require_basis_version(basis: &Basis) -> Result<(), OrganError> {
     Ok(())
 }
 
-fn anchor_of<'a>(basis: &'a Basis, clause_id: &str) -> Result<&'a clauseproof_core::Clause, OrganError> {
+fn anchor_of<'a>(
+    basis: &'a Basis,
+    clause_id: &str,
+) -> Result<&'a clauseproof_core::Clause, OrganError> {
     if basis.clause(clause_id).is_none() {
-        return Err(OrganError::contract_error(format!("条文库缺少本器官的必要条款：{}", clause_id)));
+        return Err(OrganError::contract_error(format!(
+            "条文库缺少本器官的必要条款：{}",
+            clause_id
+        )));
     }
     basis.anchor(clause_id)
 }
@@ -593,15 +856,27 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
     }
     unknown.sort();
     if !unknown.is_empty() {
-        return Err(OrganError::value_error(format!("输入含未知字段：{}", unknown.join(", "))));
+        return Err(OrganError::value_error(format!(
+            "输入含未知字段：{}",
+            unknown.join(", ")
+        )));
     }
-    let case_id = subject.get("case_id").and_then(|v| v.as_str()).unwrap_or("");
+    let case_id = subject
+        .get("case_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     if py_strip(case_id).is_empty() {
-        return Err(OrganError::value_error("输入缺少 case_id（一次判定运行的稳定标识）"));
+        return Err(OrganError::value_error(
+            "输入缺少 case_id（一次判定运行的稳定标识）",
+        ));
     }
     let text = match subject.get("text") {
         Some(JsonValue::Str(s)) => s.as_str(),
-        _ => return Err(OrganError::value_error("输入缺少 text（隐私政策/用户协议全文）")),
+        _ => {
+            return Err(OrganError::value_error(
+                "输入缺少 text（隐私政策/用户协议全文）",
+            ))
+        }
     };
     if text.trim().is_empty() {
         return Err(OrganError::value_error("text 为空，无法切分"));
@@ -618,91 +893,233 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
     let mut levels = [0i64; 3];
     for hit in &hits {
         let ri = rank(&hit.level);
-        if ri < 3 { levels[ri] += 1; }
+        if ri < 3 {
+            levels[ri] += 1;
+        }
     }
 
-    findings.push(Finding::new(
-        "policy.rules",
-        PASS,
-        format!(
-            "规则库 {}：{} 类模式 / {} 部依据 / {} 条锚点（硬锚点 {} / 待核 {}）；生成日 {}",
-            library.coordinate.get("ruleset_version").and_then(|v| v.as_str()).unwrap_or(""),
-            library.coordinate.get("patterns").and_then(|v| v.as_i64()).unwrap_or(0),
-            library.coordinate.get("statutes").and_then(|v| v.as_i64()).unwrap_or(0),
-            library.coordinate.get("anchors").and_then(|v| v.as_i64()).unwrap_or(0),
-            library.coordinate.get("hard_anchors").and_then(|v| v.as_i64()).unwrap_or(0),
-            library.coordinate.get("pending_anchors").and_then(|v| v.as_i64()).unwrap_or(0),
-            library.coordinate.get("generated_on").and_then(|v| v.as_str()).unwrap_or(""),
+    findings.push(
+        Finding::new(
+            "policy.rules",
+            PASS,
+            format!(
+                "规则库 {}：{} 类模式 / {} 部依据 / {} 条锚点（硬锚点 {} / 待核 {}）；生成日 {}",
+                library
+                    .coordinate
+                    .get("ruleset_version")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+                library
+                    .coordinate
+                    .get("patterns")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                library
+                    .coordinate
+                    .get("statutes")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                library
+                    .coordinate
+                    .get("anchors")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                library
+                    .coordinate
+                    .get("hard_anchors")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                library
+                    .coordinate
+                    .get("pending_anchors")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                library
+                    .coordinate
+                    .get("generated_on")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
+            ),
+            Some(anchor_of(basis, CLAUSE_RULES)?),
+        )
+        .evidence_entries(
+            library
+                .coordinate
+                .as_object()
+                .expect("coordinate object")
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
         ),
-        Some(anchor_of(basis, CLAUSE_RULES)?),
-    ).evidence_entries(
-        library.coordinate.as_object().expect("coordinate object").iter().map(|(k, v)| (k.clone(), v.clone())).collect()
-    ));
+    );
 
-    let kinds_text = kinds.iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join("、");
+    let kinds_text = kinds
+        .iter()
+        .map(|(k, v)| format!("{}={}", k, v))
+        .collect::<Vec<_>>()
+        .join("、");
     let mut split_evidence = vec![
-        ("sha256".to_string(), split.document.get("sha256").cloned().unwrap_or(JsonValue::Null)),
-        ("char_count".to_string(), split.document.get("char_count").cloned().unwrap_or(JsonValue::Null)),
-        ("clause_count".to_string(), split.document.get("clause_count").cloned().unwrap_or(JsonValue::Null)),
-        ("kinds".to_string(), JsonValue::obj_owned(kinds.iter().map(|(k, v)| (k.clone(), JsonValue::Int(*v))).collect())),
+        (
+            "sha256".to_string(),
+            split
+                .document
+                .get("sha256")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "char_count".to_string(),
+            split
+                .document
+                .get("char_count")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "clause_count".to_string(),
+            split
+                .document
+                .get("clause_count")
+                .cloned()
+                .unwrap_or(JsonValue::Null),
+        ),
+        (
+            "kinds".to_string(),
+            JsonValue::obj_owned(
+                kinds
+                    .iter()
+                    .map(|(k, v)| (k.clone(), JsonValue::Int(*v)))
+                    .collect(),
+            ),
+        ),
     ];
     let _ = &mut split_evidence;
-    findings.push(Finding::new(
-        "policy.split",
-        PASS,
-        format!(
-            "条款切分：{} 条（字符 {}；{}）",
-            split.document.get("clause_count").and_then(|v| v.as_i64()).unwrap_or(0),
-            split.document.get("char_count").and_then(|v| v.as_i64()).unwrap_or(0),
-            kinds_text
-        ),
-        Some(anchor_of(basis, CLAUSE_SPLIT)?),
-    ).evidence_entries(split_evidence));
+    findings.push(
+        Finding::new(
+            "policy.split",
+            PASS,
+            format!(
+                "条款切分：{} 条（字符 {}；{}）",
+                split
+                    .document
+                    .get("clause_count")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                split
+                    .document
+                    .get("char_count")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                kinds_text
+            ),
+            Some(anchor_of(basis, CLAUSE_SPLIT)?),
+        )
+        .evidence_entries(split_evidence),
+    );
 
     for hit in &hits {
-        let pid = library.pattern_map.get(&hit.pattern_id).map(|i| library.patterns[*i].name_zh.as_str()).unwrap_or(hit.pattern_id.as_str());
-        let anchor_id = hit.anchor_ids.first().map(|s| s.as_str())
-            .unwrap_or(if hit.level == "notice" { CLAUSE_NOTICE } else { CLAUSE_GRADING });
+        let pid = library
+            .pattern_map
+            .get(&hit.pattern_id)
+            .map(|i| library.patterns[*i].name_zh.as_str())
+            .unwrap_or(hit.pattern_id.as_str());
+        let anchor_id =
+            hit.anchor_ids
+                .first()
+                .map(|s| s.as_str())
+                .unwrap_or(if hit.level == "notice" {
+                    CLAUSE_NOTICE
+                } else {
+                    CLAUSE_GRADING
+                });
         let mut ev: Vec<(String, JsonValue)> = vec![
-            ("clause_id".to_string(), JsonValue::str(hit.clause_id.clone())),
-            ("pattern_id".to_string(), JsonValue::str(hit.pattern_id.clone())),
+            (
+                "clause_id".to_string(),
+                JsonValue::str(hit.clause_id.clone()),
+            ),
+            (
+                "pattern_id".to_string(),
+                JsonValue::str(hit.pattern_id.clone()),
+            ),
             ("level".to_string(), JsonValue::str(hit.level.clone())),
-            ("char_start".to_string(), JsonValue::Int(hit.char_start as i64)),
+            (
+                "char_start".to_string(),
+                JsonValue::Int(hit.char_start as i64),
+            ),
             ("char_end".to_string(), JsonValue::Int(hit.char_end as i64)),
             ("excerpt".to_string(), JsonValue::str(hit.excerpt.clone())),
-            ("explanation".to_string(), JsonValue::str(hit.explanation.clone())),
-            ("suggestion".to_string(), JsonValue::str(hit.suggestion.clone())),
-            ("anchor_ids".to_string(), JsonValue::Array(hit.anchor_ids.iter().map(|s| JsonValue::str(s.clone())).collect())),
+            (
+                "explanation".to_string(),
+                JsonValue::str(hit.explanation.clone()),
+            ),
+            (
+                "suggestion".to_string(),
+                JsonValue::str(hit.suggestion.clone()),
+            ),
+            (
+                "anchor_ids".to_string(),
+                JsonValue::Array(
+                    hit.anchor_ids
+                        .iter()
+                        .map(|s| JsonValue::str(s.clone()))
+                        .collect(),
+                ),
+            ),
         ];
         let _ = &mut ev;
-        findings.push(Finding::new(
-            format!("policy.finding:{}:{}", hit.clause_id, hit.pattern_id),
-            if hit.level == "high" { FAIL } else { PASS },
-            format!("{}级发现：{}——{}（原文 {}-{}）", level_label(&hit.level), pid, hit.excerpt, hit.char_start, hit.char_end),
-            Some(anchor_of(basis, anchor_id)?),
-        ).evidence_entries(ev));
+        findings.push(
+            Finding::new(
+                format!("policy.finding:{}:{}", hit.clause_id, hit.pattern_id),
+                if hit.level == "high" { FAIL } else { PASS },
+                format!(
+                    "{}级发现：{}——{}（原文 {}-{}）",
+                    level_label(&hit.level),
+                    pid,
+                    hit.excerpt,
+                    hit.char_start,
+                    hit.char_end
+                ),
+                Some(anchor_of(basis, anchor_id)?),
+            )
+            .evidence_entries(ev),
+        );
     }
     for id in &pending_all {
-        findings.push(Finding::new(
-            format!("policy.anchor.pending:{}", id),
-            NOT_APPLICABLE,
-            format!("锚点待核对（未参与分级）：{}", id),
-            None,
-        ).evidence("anchor_id", JsonValue::str(id.clone())).evidence("status", JsonValue::str("pending")));
+        findings.push(
+            Finding::new(
+                format!("policy.anchor.pending:{}", id),
+                NOT_APPLICABLE,
+                format!("锚点待核对（未参与分级）：{}", id),
+                None,
+            )
+            .evidence("anchor_id", JsonValue::str(id.clone()))
+            .evidence("status", JsonValue::str("pending")),
+        );
     }
     for id in &background_all {
-        findings.push(Finding::new(
-            format!("policy.anchor.background:{}", id),
-            NOT_APPLICABLE,
-            format!("背景引用（CIVIL-* 不参与分级、不进 anchor_ids）：{}", id),
-            None,
-        ).evidence("anchor_id", JsonValue::str(id.clone())).evidence("strength", JsonValue::str("background")));
+        findings.push(
+            Finding::new(
+                format!("policy.anchor.background:{}", id),
+                NOT_APPLICABLE,
+                format!("背景引用（CIVIL-* 不参与分级、不进 anchor_ids）：{}", id),
+                None,
+            )
+            .evidence("anchor_id", JsonValue::str(id.clone()))
+            .evidence("strength", JsonValue::str("background")),
+        );
     }
     let total = levels.iter().sum::<i64>();
     let mut message = format!(
         "三级发现：高 {} / 中 {} / 提示 {}（共 {} 条；切分 {} 条条款）",
-        levels[0], levels[1], levels[2], total,
-        split.document.get("clause_count").and_then(|v| v.as_i64()).unwrap_or(0)
+        levels[0],
+        levels[1],
+        levels[2],
+        total,
+        split
+            .document
+            .get("clause_count")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0)
     );
     let verdict = if levels[0] > 0 {
         message.push_str("；存在高级发现（阻断）");
@@ -711,10 +1128,17 @@ pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, Organ
         message.push_str("；无高级发现");
         PASS
     };
-    findings.push(Finding::new("policy.summary", verdict, message, Some(anchor_of(basis, CLAUSE_SUMMARY)?))
+    findings.push(
+        Finding::new(
+            "policy.summary",
+            verdict,
+            message,
+            Some(anchor_of(basis, CLAUSE_SUMMARY)?),
+        )
         .evidence("high", JsonValue::Int(levels[0]))
         .evidence("medium", JsonValue::Int(levels[1]))
         .evidence("notice", JsonValue::Int(levels[2]))
-        .evidence("total", JsonValue::Int(total)));
+        .evidence("total", JsonValue::Int(total)),
+    );
     to_records(findings)
 }

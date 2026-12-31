@@ -30,17 +30,32 @@ fn main() {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--mode" => { i += 1; mode = args.get(i).cloned().unwrap_or_default(); }
-            "--n" => { i += 1; n = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(10); }
+            "--mode" => {
+                i += 1;
+                mode = args.get(i).cloned().unwrap_or_default();
+            }
+            "--n" => {
+                i += 1;
+                n = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(10);
+            }
             "--argv" => {
                 i += 1;
                 let raw = args.get(i).cloned().unwrap_or_else(|| "[]".to_string());
                 let v: Vec<String> = serde_json_like_split(&raw);
                 argv = v;
             }
-            "--input" => { i += 1; input = args.get(i).cloned().unwrap_or_default(); }
-            "--basis" => { i += 1; basis = args.get(i).cloned().unwrap_or_default(); }
-            "--slug" => { i += 1; slug = args.get(i).cloned().unwrap_or_default(); }
+            "--input" => {
+                i += 1;
+                input = args.get(i).cloned().unwrap_or_default();
+            }
+            "--basis" => {
+                i += 1;
+                basis = args.get(i).cloned().unwrap_or_default();
+            }
+            "--slug" => {
+                i += 1;
+                slug = args.get(i).cloned().unwrap_or_default();
+            }
             _ => {}
         }
         i += 1;
