@@ -131,7 +131,27 @@ fn load_entries(basis: &Basis) -> (Vec<WordEntry>, Vec<(String, String)>) {
     (active, inactive)
 }
 
-fn automaton(active: &[WordEntry]) -> (AhoCorasick, Vec<usize>) {
+struct Auto {
+    ac: AhoCorasick,
+    slot_map: Vec<usize>,
+}
+
+fn automaton(active: &[WordEntry]) -> std::sync::Arc<Auto> {
+    static CACHE: OnceLock<std::sync::Mutex<BTreeMap<String, std::sync::Arc<Auto>>>> =
+        OnceLock::new();
+    let mut key = String::new();
+    for e in active {
+        key.push_str(&e.word);
+        key.push('\u{1f}');
+        key.push_str(&e.category);
+        key.push('\u{1e}');
+    }
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(hit) = guard.get(&key) {
+            return hit.clone();
+        }
+    }
     let patterns: Vec<&str> = active.iter().map(|e| e.word.as_str()).collect();
     let ac = AhoCorasickBuilder::new()
         .match_kind(MatchKind::LeftmostLongest)
@@ -144,7 +164,11 @@ fn automaton(active: &[WordEntry]) -> (AhoCorasick, Vec<usize>) {
         let idx = *slot.entry(key).or_insert(i);
         map.push(idx);
     }
-    (ac, map)
+    let auto = std::sync::Arc::new(Auto { ac, slot_map: map });
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, auto.clone());
+    }
+    auto
 }
 
 #[derive(Clone)]
@@ -192,14 +216,16 @@ fn make_hit(
 }
 
 fn scan_text(text: &str, active: &[WordEntry], window: usize) -> Vec<Hit> {
-    let (ac, slot_map) = automaton(active);
+    let auto = automaton(active);
+    let ac = &auto.ac;
+    let slot_map = &auto.slot_map;
     let mut hits = Vec::new();
     for (line_idx, line) in text.split('\n').enumerate() {
         let line_no = line_idx + 1;
         if line.is_empty() {
             continue;
         }
-        let char_index = char_prefix(line);
+        let mut char_index: Option<Vec<usize>> = None;
         let mut seen: Vec<(String, String)> = Vec::new();
         let mut cursor = 0usize;
         for m in ac.find_iter(line.as_bytes()) {
@@ -210,6 +236,10 @@ fn scan_text(text: &str, active: &[WordEntry], window: usize) -> Vec<Hit> {
             let base = slot_map[m.pattern().as_usize()];
             let entry = &active[base];
             let word_len = entry.word.len();
+            if char_index.is_none() {
+                char_index = Some(char_prefix(line));
+            }
+            let ci = char_index.as_ref().unwrap();
             for cand in &active[base..] {
                 if cand.word != entry.word {
                     break;
@@ -219,7 +249,7 @@ fn scan_text(text: &str, active: &[WordEntry], window: usize) -> Vec<Hit> {
                     continue;
                 }
                 seen.push(key);
-                hits.push(make_hit(cand, line, col0, line_no, window, &char_index));
+                hits.push(make_hit(cand, line, col0, line_no, window, ci));
             }
             cursor = m.start() + word_len;
         }
@@ -259,7 +289,11 @@ fn validate_subject(subject: &JsonValue) -> Result<(), OrganError> {
 
 fn normalize_text(raw: &str) -> String {
     let s = raw.strip_prefix('\u{feff}').unwrap_or(raw);
-    s.replace("\r\n", "\n").replace('\r', "\n")
+    if s.contains('\r') {
+        s.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        s.to_string()
+    }
 }
 
 pub fn evaluate(subject: &JsonValue, basis: &Basis) -> Result<Vec<Record>, OrganError> {

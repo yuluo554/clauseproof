@@ -86,6 +86,48 @@ jobs:
       - name: README/packaging consistency gate
         run: python -m pytest tests/test_readme_gate.py -q
 
+      - name: Freeze data sha256 (legacy track)
+        run: python tools/check_data_sha256.py
+
+      - name: Repository hygiene (legacy track)
+        run: python tools/check_hygiene.py
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy lint (deny warnings)
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Run Rust tests
+        run: cargo test --workspace
+      - name: Build release binary and bench driver
+        run: |
+          cargo build --release
+          cargo build --release --example inproc_bench
+      - name: Freeze data sha256
+        run: python tools/check_data_sha256.py
+      - name: Repository hygiene
+        run: python tools/check_hygiene.py
+      - name: Legacy oracle worktree
+        run: git worktree add --detach harness/tmp/legacy origin/legacy
+      - name: Differential harness (organs + CLI)
+        run: python harness/diff_harness.py --legacy harness/tmp/legacy --rust target/release/clauseproof
+      - name: Differential harness (R2 matter/decision/verify)
+        run: python harness/r2_harness.py --legacy harness/tmp/legacy --rust target/release/clauseproof
+      - name: Benchmarks (cold/inproc/pure, brief)
+        run: python harness/bench_harness.py --legacy harness/tmp/legacy --rust target/release/clauseproof --n-long 2 --n-short 2 --json bench/results/ci_bench.json
+
   workflow-lint:
     runs-on: ubuntu-latest
     steps:

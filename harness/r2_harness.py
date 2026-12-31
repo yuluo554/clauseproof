@@ -181,7 +181,7 @@ def tamper_status_accepted(dec):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--legacy", default=str(ROOT / "legacy"))
-    ap.add_argument("--rust", default=str(ROOT / "target" / "release" / "clauseproof.exe"))
+    ap.add_argument("--rust", default=str(ROOT / "target" / "release" / ("clauseproof.exe" if os.name == "nt" else "clauseproof")))
     a = ap.parse_args()
     legacy = pathlib.Path(a.legacy).resolve()
     h = Harness(legacy, pathlib.Path(a.rust))

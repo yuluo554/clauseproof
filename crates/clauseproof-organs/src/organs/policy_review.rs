@@ -10,7 +10,7 @@ use clauseproof_core::finding::{to_records, Finding, FAIL, NOT_APPLICABLE, PASS}
 use organ_core::exit::OrganError;
 use organ_core::json::JsonValue;
 use organ_core::ledger::Record;
-use regex::Regex;
+use regex::{Regex, RegexSet};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -46,6 +46,8 @@ fn level_label(level: &str) -> &'static str {
 struct FeatureRule {
     feature_id: String,
     regex: Regex,
+    global_index: usize,
+    pattern_src: String,
 }
 
 #[derive(Clone)]
@@ -74,6 +76,7 @@ struct Library {
     pattern_map: BTreeMap<String, usize>,
     anchors: BTreeMap<String, JsonValue>,
     coordinate: JsonValue,
+    feature_set: RegexSet,
 }
 
 fn compile_features(raw: Option<&JsonValue>) -> Vec<FeatureRule> {
@@ -92,6 +95,8 @@ fn compile_features(raw: Option<&JsonValue>) -> Vec<FeatureRule> {
             out.push(FeatureRule {
                 feature_id: fid,
                 regex,
+                global_index: 0,
+                pattern_src: value.to_string(),
             });
         }
     }
@@ -275,12 +280,21 @@ fn load_library() -> &'static Library {
                 JsonValue::Int((anchors.len() - hard) as i64),
             ),
         ]);
+        let mut feature_sources: Vec<String> = Vec::new();
+        for rule in patterns.iter_mut() {
+            for feat in rule.trigger_features.iter_mut() {
+                feat.global_index = feature_sources.len();
+                feature_sources.push(feat.pattern_src.clone());
+            }
+        }
+        let feature_set = RegexSet::new(&feature_sources).expect("policy-review feature set");
         Library {
             manifest,
             patterns,
             pattern_map,
             anchors,
             coordinate,
+            feature_set,
         }
     })
 }
@@ -325,36 +339,84 @@ fn fold_char(c: char) -> char {
 
 struct Shadow {
     text: String,
-    /// (start char index in raw clause, end char index in raw clause) per shadow char
-    spans: Vec<(usize, usize)>,
+    /// byte offset of each shadow char start (for O(log n) byte -> shadow char index)
+    starts: Vec<u32>,
+    /// collapsed whitespace runs (shadow char index -> raw char range)
+    events: Vec<Collapse>,
+}
+
+struct Collapse {
+    shadow_idx: usize,
+    raw_start: usize,
+    raw_len: usize,
+    extra_after: usize,
+}
+
+impl Shadow {
+    fn char_at_byte(&self, byte: usize) -> usize {
+        self.starts.partition_point(|&s| (s as usize) < byte)
+    }
+    fn raw_range(&self, shadow_idx: usize) -> (usize, usize) {
+        let pos = self.events.partition_point(|e| e.shadow_idx < shadow_idx);
+        if let Some(ev) = self.events.get(pos) {
+            if ev.shadow_idx == shadow_idx {
+                return (ev.raw_start, ev.raw_start + ev.raw_len);
+            }
+        }
+        let extra_before = if pos > 0 {
+            self.events[pos - 1].extra_after
+        } else {
+            0
+        };
+        let r = shadow_idx + extra_before;
+        (r, r + 1)
+    }
+}
+
+fn is_shadow_space(c: char) -> bool {
+    c.is_whitespace() || matches!(c as u32, 0x1c..=0x1f)
 }
 
 fn build_shadow(raw: &str) -> Shadow {
-    let chars: Vec<char> = raw.chars().collect();
     let mut text = String::with_capacity(raw.len());
-    let mut spans = Vec::with_capacity(chars.len());
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i].is_whitespace() || matches!(chars[i] as u32, 0x1c..=0x1f) {
-            let start = i;
-            while i < chars.len()
-                && (chars[i].is_whitespace() || matches!(chars[i] as u32, 0x1c..=0x1f))
-            {
-                i += 1;
+    let mut starts: Vec<u32> = Vec::with_capacity(raw.len() / 2 + 1);
+    let mut events: Vec<Collapse> = Vec::new();
+    let mut it = raw.char_indices().peekable();
+    let mut raw_idx = 0usize;
+    while let Some((_, c)) = it.next() {
+        let shadow_idx = starts.len();
+        starts.push(text.len() as u32);
+        if is_shadow_space(c) {
+            let raw_start = raw_idx;
+            let mut run_len = 1usize;
+            while let Some(&(_, nc)) = it.peek() {
+                if is_shadow_space(nc) {
+                    it.next();
+                    run_len += 1;
+                } else {
+                    break;
+                }
             }
             text.push(' ');
-            spans.push((start, i));
+            raw_idx += run_len;
+            if run_len > 1 {
+                events.push(Collapse {
+                    shadow_idx,
+                    raw_start,
+                    raw_len: run_len,
+                    extra_after: raw_idx - (shadow_idx + 1),
+                });
+            }
         } else {
-            text.push(fold_char(chars[i]));
-            spans.push((i, i + 1));
-            i += 1;
+            text.push(fold_char(c));
+            raw_idx += 1;
         }
     }
-    Shadow { text, spans }
-}
-
-fn char_index_at_byte(s: &str, byte: usize) -> usize {
-    s[..byte].chars().count()
+    Shadow {
+        text,
+        starts,
+        events,
+    }
 }
 
 // ------------------------------------------------------------------ splitter
@@ -487,15 +549,15 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
     };
     type MakeClause<'a> =
         dyn Fn(usize, usize, usize, Vec<String>, &str, String, bool) -> Clause + 'a;
+    let text_chars: Vec<char> = text.chars().collect();
     let flush = |clauses: &mut Vec<Clause>,
                  para_start: &mut Option<usize>,
                  para_end: usize,
                  heading_stack: &[(usize, String)],
-                 text: &str,
+                 chars: &[char],
                  _doc_fp: &str,
                  make_clause: &MakeClause<'_>| {
         if let Some(ps) = *para_start {
-            let chars: Vec<char> = text.chars().collect();
             let raw: String = chars[ps..para_end].iter().collect();
             let compound = raw.contains('；') || raw.contains(';');
             let path: Vec<String> = heading_stack.iter().map(|(_, t)| t.clone()).collect();
@@ -522,7 +584,7 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
                 &mut para_start,
                 para_end,
                 &heading_stack,
-                text,
+                &text_chars,
                 doc_fp,
                 &make_clause,
             );
@@ -545,14 +607,13 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
                 heading = Some((1, stripped.to_string()));
             }
         }
-        let chars: Vec<char> = text.chars().collect();
         if let Some((level, title)) = heading {
             flush(
                 &mut clauses,
                 &mut para_start,
                 para_end,
                 &heading_stack,
-                text,
+                &text_chars,
                 doc_fp,
                 &make_clause,
             );
@@ -565,7 +626,7 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
             }
             heading_stack.push((level, title));
             let path: Vec<String> = heading_stack.iter().map(|(_, t)| t.clone()).collect();
-            let raw: String = chars[start..end].iter().collect();
+            let raw: String = text_chars[start..end].iter().collect();
             clauses.push(make_clause(
                 clauses.len() + 1,
                 start,
@@ -590,12 +651,12 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
                 &mut para_start,
                 para_end,
                 &heading_stack,
-                text,
+                &text_chars,
                 doc_fp,
                 &make_clause,
             );
             let path: Vec<String> = heading_stack.iter().map(|(_, t)| t.clone()).collect();
-            let raw: String = chars[start..end].iter().collect();
+            let raw: String = text_chars[start..end].iter().collect();
             clauses.push(make_clause(
                 clauses.len() + 1,
                 start,
@@ -617,7 +678,7 @@ fn split_text(text: &str) -> Result<SplitDoc, OrganError> {
         &mut para_start,
         para_end,
         &heading_stack,
-        text,
+        &text_chars,
         doc_fp,
         &make_clause,
     );
@@ -666,30 +727,50 @@ fn match_and_grade(
     let mut kinds: BTreeMap<String, i64> = BTreeMap::new();
     let mut document_patterns: BTreeSet<String> = BTreeSet::new();
 
+    let total_features = library.feature_set.len();
     for clause in &split.clauses {
         if clause.kind == "heading" {
             continue;
         }
         *kinds.entry(clause.kind.clone()).or_insert(0) += 1;
         let shadow = build_shadow(&clause.raw_text);
+        let mut feature_matched = vec![false; total_features];
+        for idx in library.feature_set.matches(&shadow.text) {
+            feature_matched[idx] = true;
+        }
+        let clause_excerpt: String = if clause.raw_text.chars().count() <= EXCERPT_MAX_CHARS {
+            clause.raw_text.clone()
+        } else {
+            let prefix: String = clause
+                .raw_text
+                .chars()
+                .take(EXCERPT_MAX_CHARS - 1)
+                .collect();
+            format!("{}…", prefix)
+        };
         for (p_idx, pattern) in library.patterns.iter().enumerate() {
             let mut feature_hits: Vec<FeatureHit> = Vec::new();
-            let mut seen: Vec<(String, usize, usize)> = Vec::new();
+            let mut seen: std::collections::HashSet<(String, usize, usize)> =
+                std::collections::HashSet::new();
             for feat in &pattern.trigger_features {
+                if !feature_matched[feat.global_index] {
+                    continue;
+                }
                 for m in feat.regex.find_iter(&shadow.text) {
                     if m.start() == m.end() {
                         continue;
                     }
-                    let ls = shadow.spans[char_index_at_byte(&shadow.text, m.start())].0;
-                    let le = shadow.spans[char_index_at_byte(&shadow.text, m.end()) - 1].1;
-                    let start = clause.char_start + ls;
-                    let end = clause.char_start + le;
+                    let s_start = shadow.char_at_byte(m.start());
+                    let s_end = shadow.char_at_byte(m.end());
+                    let (raw_start, _) = shadow.raw_range(s_start);
+                    let (_, raw_end) = shadow.raw_range(s_end - 1);
+                    let start = clause.char_start + raw_start;
+                    let end = clause.char_start + raw_end;
                     let matched: String = text_chars[start..end].iter().collect();
                     let key = (feat.feature_id.clone(), start, end);
-                    if seen.contains(&key) {
+                    if !seen.insert(key) {
                         continue;
                     }
-                    seen.push(key);
                     feature_hits.push(FeatureHit {
                         feature_id: feat.feature_id.clone(),
                         matched_text: matched,
@@ -748,16 +829,7 @@ fn match_and_grade(
             document_patterns.insert(pattern.pattern_id.clone());
             let level = pattern.severity_base.clone();
             let (explanation, suggestion) = template_for(&pattern.pattern_id);
-            let excerpt: String = if clause.raw_text.chars().count() <= EXCERPT_MAX_CHARS {
-                clause.raw_text.clone()
-            } else {
-                let prefix: String = clause
-                    .raw_text
-                    .chars()
-                    .take(EXCERPT_MAX_CHARS - 1)
-                    .collect();
-                format!("{}…", prefix)
-            };
+            let excerpt: String = clause_excerpt.clone();
             hits.push(Hit {
                 clause_id: clause.clause_id.clone(),
                 pattern_id: pattern.pattern_id.clone(),

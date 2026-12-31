@@ -150,7 +150,7 @@ def cli_cases():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--legacy", default=str(ROOT / "legacy"))
-    ap.add_argument("--rust", default=str(ROOT / "target" / "release" / "clauseproof.exe"))
+    ap.add_argument("--rust", default=str(ROOT / "target" / "release" / ("clauseproof.exe" if os.name == "nt" else "clauseproof")))
     ap.add_argument("--slug", action="append", default=[])
     ap.add_argument("--corpus", action="store_true")
     ap.add_argument("--samples", action="store_true")
