@@ -1,0 +1,25 @@
+[package]
+name = "clauseproof-cli"
+description = "clauseproof command line entry (single binary clauseproof)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "clauseproof"
+path = "src/main.rs"
+
+[lib]
+name = "clauseproof_cli"
+path = "src/lib.rs"
+
+[[example]]
+name = "inproc_bench"
+path = "examples/inproc_bench.rs"
+
+[dependencies]
+organ-core = { path = "../../vendor/organ-core" }
+clauseproof-core = { path = "../clauseproof-core" }
+clauseproof-organs = { path = "../clauseproof-organs" }
+clauseproof-r2 = { path = "../clauseproof-r2" }

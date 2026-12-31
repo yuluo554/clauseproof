@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/clauseproof-core",
+    "crates/clauseproof-organs",
+    "crates/clauseproof-r2",
+    "crates/clauseproof-cli",
+    "vendor/organ-core",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

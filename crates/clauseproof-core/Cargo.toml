@@ -1,0 +1,18 @@
+[package]
+name = "clauseproof-core"
+description = "clauseproof core: clause basis, finding/ledger glue, frozen embedded data packs, Python-compatible helpers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "clauseproof_core"
+path = "src/lib.rs"
+
+[dependencies]
+organ-core = { path = "../../vendor/organ-core" }
+regex = "1"
+aho-corasick = "1"
+unicode-normalization = "0.1"
+sha2 = "0.10"

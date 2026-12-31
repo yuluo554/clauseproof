@@ -1,0 +1,18 @@
+[package]
+name = "clauseproof-r2"
+description = "R2 matter/decision chain: matter init, matter decide, decision assemble, decision verify."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "clauseproof_r2"
+path = "src/lib.rs"
+
+[dependencies]
+organ-core = { path = "../../vendor/organ-core" }
+clauseproof-core = { path = "../clauseproof-core" }
+clauseproof-organs = { path = "../clauseproof-organs" }
+regex = "1"
+sha2 = "0.10"

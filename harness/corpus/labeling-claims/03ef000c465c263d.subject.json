@@ -1,0 +1,1 @@
+{"card_id": "CASE-0001", "carrier": "text", "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "explicit": [{"element": "text_explicit_notice", "present": true, "position": "head", "value": "本内容由人工智能生成合成"}], "implicit": {}, "scenario": "authored"}
