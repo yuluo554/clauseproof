@@ -499,3 +499,67 @@ fn add_small(v: &[u8], k: u8) -> Vec<u8> {
     strip_leading(&mut out);
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> PyDec {
+        PyDec::parse(s).unwrap()
+    }
+
+    #[test]
+    fn parse_and_str_roundtrip() {
+        assert_eq!(d("1.20").to_py_str(), "1.20");
+        assert_eq!(d("0.000001").to_py_str(), "0.000001");
+        assert_eq!(d("1e-7").to_py_str(), "1E-7");
+        assert_eq!(d("1000").to_fixed(), "1000");
+        assert_eq!(d("12345678901234567890").to_py_str(), "12345678901234567890");
+    }
+
+    #[test]
+    fn division_matches_cpython_precision() {
+        assert_eq!(d("1.0").div(&d("2")).unwrap().to_py_str(), "0.5");
+        assert_eq!(d("1.00").div(&d("2")).unwrap().to_py_str(), "0.50");
+        assert_eq!(d("2").div(&d("3")).unwrap().to_py_str(), "0.6666666666666666666666666667");
+        assert_eq!(d("100").div(&d("10")).unwrap().to_py_str(), "10");
+        assert_eq!(d("10").div(&d("0.5")).unwrap().to_py_str(), "2E+1");
+        assert_eq!(d("10").div(&d("0.5")).unwrap().to_fixed(), "20");
+        assert_eq!(d("1").div(&d("8")).unwrap().to_py_str(), "0.125");
+        assert!(d("1").div(&d("0")).is_none());
+    }
+
+    #[test]
+    fn add_sub_mul_keep_decimal_places() {
+        assert_eq!(d("1.20").add(&d("3.4")).to_py_str(), "4.60");
+        assert_eq!(d("2.66").mul(&d("100")).to_py_str(), "266.00");
+        assert_eq!(d("1.5").mul(&d("1.5")).to_py_str(), "2.25");
+        assert_eq!(d("0.3").sub(&d("0.1")).to_py_str(), "0.2");
+    }
+
+    #[test]
+    fn quantize_half_up_and_half_even() {
+        assert_eq!(d("2.5").quantize_exp(0, true).unwrap().to_fixed(), "3");
+        assert_eq!(d("3.5").quantize_exp(0, true).unwrap().to_fixed(), "4");
+        assert_eq!(d("-2.5").quantize_exp(0, true).unwrap().to_fixed(), "-3");
+        assert_eq!(d("1.005").quantize_exp(-2, true).unwrap().to_fixed(), "1.01");
+        assert_eq!(d("1.004").quantize_exp(-2, true).unwrap().to_fixed(), "1.00");
+        assert_eq!(d("2.5").quantize_exp(0, false).unwrap().to_fixed(), "2");
+        assert_eq!(d("3.5").quantize_exp(0, false).unwrap().to_fixed(), "4");
+        assert_eq!(d("1.005").quantize_exp(-2, false).unwrap().to_fixed(), "1.00");
+        assert_eq!(d("9.999").quantize_exp(-2, true).unwrap().to_fixed(), "10.00");
+    }
+
+    #[test]
+    fn comparisons_and_integrals() {
+        assert_eq!(d("1.0").cmp_val(&d("1.00")), Ordering::Equal);
+        assert_eq!(d("1.01").cmp_val(&d("1.1")), Ordering::Less);
+        assert_eq!(d("10").cmp_val(&d("9.99")), Ordering::Greater);
+        assert!(d("2.00").is_integral());
+        assert!(!d("2.5").is_integral());
+        assert_eq!(d("-1.2").to_i64_floor(), -2);
+        assert_eq!(d("-1.2").to_i64_trunc(), -1);
+        assert_eq!(d("12").to_i64_trunc(), 12);
+        assert_eq!(d("1.20").to_f64(), 1.2);
+    }
+}
