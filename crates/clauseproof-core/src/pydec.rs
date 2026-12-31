@@ -382,6 +382,34 @@ impl PyDec {
         Some(PyDec { neg: self.neg, digits: kept, exp: target })
     }
 
+    /// `int(d)` — truncate toward zero.
+    pub fn to_i64_trunc(&self) -> i64 {
+        let s = self.to_fixed();
+        let v: i128 = match s.split_once('.') {
+            Some((a, _)) => a.parse().unwrap_or(0),
+            None => s.parse().unwrap_or(0),
+        };
+        v as i64
+    }
+
+    /// `int(d.to_integral_value(ROUND_FLOOR))` — floor toward -infinity.
+    pub fn to_i64_floor(&self) -> i64 {
+        let s = self.to_fixed();
+        match s.split_once('.') {
+            None => s.parse::<i64>().unwrap_or(0),
+            Some((int_part, frac_part)) => {
+                let base: i64 = int_part.parse().unwrap_or(0);
+                let frac_nonzero = frac_part.chars().any(|c| c != '0');
+                if self.neg && frac_nonzero { base - 1 } else { base }
+            }
+        }
+    }
+
+    /// `float(d)` (used by CPython's `%f` formatting of Decimals).
+    pub fn to_f64(&self) -> f64 {
+        self.to_fixed().parse::<f64>().unwrap_or(0.0)
+    }
+
     /// `str(d)` — CPython `Decimal.__str__` (to-scientific-string).
     pub fn to_py_str(&self) -> String {
         let s = self.format_str(false);
