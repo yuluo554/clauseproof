@@ -1,14 +1,25 @@
-//! R2 matter/decision chain (port of `src/clauseproof/r2/`).
+//! R2 matter/decision chain (port of \`src/clauseproof/r2/\`).
+
+pub mod canon;
+pub mod decision;
+pub mod domains;
+pub mod matter;
+pub mod schema;
+pub mod verify;
 
 use clauseproof_core::basis::Basis;
 use organ_core::exit::OrganError;
 use organ_core::json::JsonValue;
 
-fn not_impl() -> OrganError {
-    OrganError::input("Unimplemented", "R2 not ported yet")
+pub fn r2_input(msg: impl Into<String>) -> OrganError {
+    OrganError::input("R2InputError", msg)
 }
 
-/// Result of `decision verify`: the verify document plus publish outcome.
+pub fn r2_contract(msg: impl Into<String>) -> OrganError {
+    OrganError::contract("R2ContractError", msg)
+}
+
+/// Result of \`decision verify\`: the verify document plus publish outcome.
 #[derive(Debug, Clone)]
 pub struct VerifyOutcome {
     pub verify: JsonValue,
@@ -18,39 +29,48 @@ pub struct VerifyOutcome {
     pub exit_code: i32,
 }
 
-pub fn init_matter(_request: &str, _out: &str) -> Result<JsonValue, OrganError> {
-    Err(not_impl())
+pub fn init_matter(request: &str, out: &str) -> Result<JsonValue, OrganError> {
+    matter::init_matter(request, out)
 }
-pub fn load_matter(_path: &str) -> Result<JsonValue, OrganError> {
-    Err(not_impl())
+
+pub fn load_matter(path: &str) -> Result<JsonValue, OrganError> {
+    matter::load_matter(path)
 }
-pub fn pack_id_of(_matter: &JsonValue) -> String {
-    String::new()
+
+pub fn pack_id_of(matter: &JsonValue) -> Result<String, OrganError> {
+    matter::pack_id_of(matter)
 }
-pub fn load_basis(_path: Option<&str>, _pack_id: String) -> Result<Basis, OrganError> {
-    Err(not_impl())
+
+pub fn load_basis(path: Option<&str>, pack_id: Option<&str>) -> Result<Basis, OrganError> {
+    decision::load_basis(path, pack_id)
 }
-pub fn decide(_matter: &JsonValue, _basis: &Basis) -> Result<(JsonValue, i32), OrganError> {
-    Err(not_impl())
+
+pub fn decide(matter: &JsonValue, basis: &Basis) -> Result<(JsonValue, i32), OrganError> {
+    decision::decide(matter, basis)
 }
-pub fn assemble(_matter: &JsonValue, _basis: &Basis) -> Result<(JsonValue, i32), OrganError> {
-    Err(not_impl())
+
+pub fn assemble(matter: &JsonValue, basis: &Basis) -> Result<(JsonValue, i32), OrganError> {
+    decision::assemble(matter, basis)
 }
-pub fn write_decision(_decision: &JsonValue, _out: &str) -> Result<(), OrganError> {
-    Err(not_impl())
+
+pub fn write_decision(decision: &JsonValue, out: &str) -> Result<(), OrganError> {
+    decision::write_decision(decision, out).map(|_| ())
 }
-pub fn default_decision_path(_out: &str, _matter_id: &str) -> String {
-    String::new()
+
+pub fn default_decision_path(out: &str, matter_id: &str) -> String {
+    verify::default_decision_path(out, matter_id)
 }
-pub fn read_decision(_path: &str) -> Result<(JsonValue, Vec<u8>), OrganError> {
-    Err(not_impl())
+
+pub fn read_decision(path: &str) -> Result<(JsonValue, Vec<u8>), OrganError> {
+    verify::read_decision(path)
 }
+
 pub fn verify_and_publish(
-    _matter: &JsonValue,
-    _basis: &Basis,
-    _decision: &JsonValue,
-    _decision_bytes: &[u8],
-    _out: &str,
+    matter: &JsonValue,
+    basis: &Basis,
+    decision: &JsonValue,
+    decision_bytes: &[u8],
+    out: &str,
 ) -> Result<VerifyOutcome, OrganError> {
-    Err(not_impl())
+    verify::verify_and_publish(matter, basis, decision, decision_bytes, out)
 }

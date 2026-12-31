@@ -580,7 +580,8 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     let out = get_value(&values, "--out").unwrap();
                     let _ = out;
                     let matter = clauseproof_r2::load_matter(matter_path)?;
-                    let basis = clauseproof_r2::load_basis(get_value(&values, "--basis"), clauseproof_r2::pack_id_of(&matter))?;
+                    let pid = clauseproof_r2::pack_id_of(&matter)?;
+                    let basis = clauseproof_r2::load_basis(get_value(&values, "--basis"), Some(pid.as_str()))?;
                     let (payload, code) = clauseproof_r2::decide(&matter, &basis)?;
                     matter_decide_output(&payload, has_flag(&flags, "--json"));
                     return Ok(code);
@@ -633,7 +634,8 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     let matter_path = get_value(&values, "--matter").unwrap();
                     let out = get_value(&values, "--out").unwrap();
                     let matter = clauseproof_r2::load_matter(matter_path)?;
-                    let basis = clauseproof_r2::load_basis(get_value(&values, "--basis"), clauseproof_r2::pack_id_of(&matter))?;
+                    let pid = clauseproof_r2::pack_id_of(&matter)?;
+                    let basis = clauseproof_r2::load_basis(get_value(&values, "--basis"), Some(pid.as_str()))?;
                     let (decision, code) = clauseproof_r2::assemble(&matter, &basis)?;
                     clauseproof_r2::write_decision(&decision, out)?;
                     decision_assemble_output(&decision, code, has_flag(&flags, "--json"));
@@ -661,7 +663,8 @@ fn dispatch(args: &[String]) -> Result<i32, OrganError> {
                     let matter_path = get_value(&values, "--matter").unwrap();
                     let out = get_value(&values, "--out").unwrap();
                     let matter = clauseproof_r2::load_matter(matter_path)?;
-                    let basis = clauseproof_r2::load_basis(get_value(&values, "--basis"), clauseproof_r2::pack_id_of(&matter))?;
+                    let pid = clauseproof_r2::pack_id_of(&matter)?;
+                    let basis = clauseproof_r2::load_basis(get_value(&values, "--basis"), Some(pid.as_str()))?;
                     let decision_path = match get_value(&values, "--decision") {
                         Some(p) => p.to_string(),
                         None => clauseproof_r2::default_decision_path(out, str_field(&matter, "matter_id")),
