@@ -1,0 +1,134 @@
+[
+  {
+    "slug": "bid-conformity",
+    "version": "0.6.0",
+    "summary": "招投标符合性校核（21 条 CHK-*；资格/星号/算术/保证金/时间/否决/低价；依据=法规条号或招标条款）",
+    "input_fields": [
+      "tender",
+      "bid"
+    ]
+  },
+  {
+    "slug": "ebike-limits",
+    "version": "0.1.0",
+    "summary": "电动自行车三维限值判定（整车/电池/充电器 × GB 17761-2024 等三册强制标准；四态判定 + status 门控 + 条款锚点）",
+    "input_fields": [
+      "profile_id",
+      "params"
+    ]
+  },
+  {
+    "slug": "extreme-terms",
+    "version": "0.0.1",
+    "summary": "广告文案极限用语判定（133 条词表 + 前缀树扫描 + 法条原文锚点；词表为非官方整理快照）",
+    "input_fields": [
+      "text"
+    ]
+  },
+  {
+    "slug": "food-label",
+    "version": "0.1.0",
+    "summary": "预包装食品标签双标尺判定（GB 7718-2011 现行 / 2025 过渡期 47 条规则；11 种检查类型 + 数值复算 + 三级判定；人食品，非宠物食品）",
+    "input_fields": [
+      "card"
+    ]
+  },
+  {
+    "slug": "ghg-ledger",
+    "version": "0.1.0",
+    "summary": "组织温室气体排放核算（GB/T 32150 双标尺 × 年度 × 行业三维门控 + 逐源核算 + 质量校核 + 配额试算）",
+    "input_fields": [
+      "profile"
+    ]
+  },
+  {
+    "slug": "income-tax",
+    "version": "0.1.0",
+    "summary": "个人所得税联动判定（累计预扣 × 年度汇算 × 年终奖择优 × 七项专项附加扣除；八个年度规则包随包冻结）",
+    "input_fields": [
+      "year"
+    ]
+  },
+  {
+    "slug": "labeling-claims",
+    "version": "0.2.0",
+    "summary": "AI 生成合成内容标识判定（GB 45438-2025 §5/§6 + 标识办法第四/六条）",
+    "input_fields": [
+      "card_id",
+      "carrier",
+      "content_sha256"
+    ]
+  },
+  {
+    "slug": "labor-entitlement",
+    "version": "2026-10-13",
+    "summary": "劳动用工权益判定（经济补偿/赔偿金 + 加班费 + 未休年休假 + 二倍工资；地区×年度参数包 + status 门控 + 法条条款锚点）",
+    "input_fields": [
+      "employment"
+    ]
+  },
+  {
+    "slug": "lease-terms",
+    "version": "0.1.1",
+    "summary": "租赁合同条款判定（京/沪 + 民法典 21 条规则；五态 + 法条原文锚点 + 义务分栏）",
+    "input_fields": [
+      "city"
+    ]
+  },
+  {
+    "slug": "occupational-surveillance",
+    "version": "2026-10-14",
+    "summary": "职业健康监护核查（GBZ 188 双版本：因素×检查项目×周期矩阵 + 监护档案覆盖度 + 版本差异对照；status 门控 + 条款锚点）",
+    "input_fields": [
+      "case_id"
+    ]
+  },
+  {
+    "slug": "patent-annuity",
+    "version": "2026-10-14",
+    "summary": "专利年费与费减判定（年费阶梯 × 专利类型 × 年度 + 滞纳金 + 费减资格/多政策择一 + 组合排期；status 门控 + 政策条款锚点）",
+    "input_fields": [
+      "case_id"
+    ]
+  },
+  {
+    "slug": "petfood-label",
+    "version": "0.2.0",
+    "summary": "宠物食品标签合规判定（GB/T 31216/31217 理化指标 + 公告20号标签与宣称支撑）",
+    "input_fields": [
+      "category"
+    ]
+  },
+  {
+    "slug": "pipl-audit",
+    "version": "2026-10-13",
+    "summary": "个人信息保护合规审计判定（审计义务门槛 + 义务分栏 + 27 项检查单四态 + 汇总语义；条款锚点 + status 门控）",
+    "input_fields": [
+      "case_id"
+    ]
+  },
+  {
+    "slug": "policy-review",
+    "version": "2026-10-18",
+    "summary": "隐私政策条款风险审查：条款切分 + 十类模式确定性匹配（影子串归一化/否定抑制）+ 法条锚点映射 + 三级分级（高/中/提示）；纯本地、零网络、零 LLM",
+    "input_fields": [
+      "case_id"
+    ]
+  },
+  {
+    "slug": "safety-fee",
+    "version": "2026-10-14",
+    "summary": "安全生产费用提取与使用：十二行业计提（产量/超额累退/比例）+ 依据选择判定 + 支出范围四态核查 + 使用进度披露 + 双版本对照；规则包逐字节随包",
+    "input_fields": [
+      "case_id"
+    ]
+  },
+  {
+    "slug": "two-tickets",
+    "version": "2026-10-02",
+    "summary": "电力两票（工作票/操作票）核查：7 票种 × 7 类 check_type + 三级结论 + 依据闸（待核对降级待人工确认）+ 条款与复核锚；票面解析留输入层",
+    "input_fields": [
+      "case_id"
+    ]
+  }
+]

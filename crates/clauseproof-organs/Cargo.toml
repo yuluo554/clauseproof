@@ -1,0 +1,19 @@
+[package]
+name = "clauseproof-organs"
+description = "The 16 clauseproof organs (one module per organ), ported 1:1 from the legacy Python engines."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "clauseproof_organs"
+path = "src/lib.rs"
+
+[dependencies]
+organ-core = { path = "../../vendor/organ-core" }
+clauseproof-core = { path = "../clauseproof-core" }
+regex = "1"
+aho-corasick = "1"
+unicode-normalization = "0.1"
+sha2 = "0.10"

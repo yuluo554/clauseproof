@@ -1,0 +1,1 @@
+{"card_id": "CASE-0001", "carrier": "image", "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "explicit": [{"element": "image_explicit_notice", "present": true, "position": "edge", "value": "本内容由人工智能生成合成"}], "implicit": {"AIGC:Label": "1", "AIGC:ContentProducer": "SYN-0001", "AIGC:ProduceID": "SYN-0001"}, "scenario": "authored"}

@@ -1,0 +1,1 @@
+{"card_id": "CASE-0001", "carrier": "text", "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "explicit": [{"element": "text_explicit_notice", "present": true, "position": "head"}], "implicit": {"AIGC:Label": "1", "AIGC:ContentProducer": "SYN-0001", "AIGC:ProduceID": "SYN-0001"}, "scenario": "authored"}
